@@ -27,14 +27,20 @@ export async function linkSuggestions(domain) {
   if (!edgeCount.n) return { needsRecrawl: true, targets: [] };
 
   const template = new Set(audit.site_info?.templateTerms || []);
-  const [{ rows: pages }, { rows: keywords }, { rows: edges }, { rows: gsc }] = await Promise.all([
+  // Binlerce sayfalık grafikte tüm kenarlar belleğe alınmaz: anchor özeti SQL'de toplanır, kenarlar hedefler seçilince çekilir
+  const [{ rows: pages }, { rows: keywords }, { rows: anchorStats }, { rows: [linkTotal] }, { rows: gsc }] = await Promise.all([
     query(
       `SELECT url, title, primary_keyword, inlinks, depth, word_count, lower(split_part(lang, '-', 1)) AS lang FROM audit_pages
         WHERE audit_id = $1 AND status_code = 200 AND NOT noindex AND (canonical IS NULL OR canonical = url)`,
       [audit.id],
     ),
     query('SELECT url, keyword, score, count, in_title, in_h1 FROM audit_keywords WHERE audit_id = $1', [audit.id]),
-    query('SELECT source_url, target_url, anchor FROM audit_links WHERE audit_id = $1', [audit.id]),
+    query(
+      `SELECT anchor, count(*)::int AS n, min(source_url) AS source, min(target_url) AS target FROM audit_links
+        WHERE audit_id = $1 AND anchor IS NOT NULL GROUP BY anchor`,
+      [audit.id],
+    ),
+    query('SELECT COALESCE(sum(inlinks), 0)::int AS n FROM audit_pages WHERE audit_id = $1', [audit.id]),
     domain.gsc_property
       ? query(
         `SELECT page, query, impressions, position FROM (
@@ -56,12 +62,6 @@ export async function linkSuggestions(domain) {
     if (!kwByUrl.has(k.url)) kwByUrl.set(k.url, new Map());
     kwByUrl.get(k.url).set(k.keyword, k);
   }
-  const linked = new Set(edges.map((e) => `${e.source_url}\n${e.target_url}`));
-  const anchorsTo = new Map();
-  for (const e of edges) {
-    if (!anchorsTo.has(e.target_url)) anchorsTo.set(e.target_url, []);
-    if (e.anchor) anchorsTo.get(e.target_url).push(e.anchor);
-  }
   // Sayfa başına en çok gösterim alan marka dışı sorgu (anchor önerisi) ve sayfanın sıralama verisi
   const gscByKey = new Map();
   for (const g of gsc) {
@@ -72,8 +72,10 @@ export async function linkSuggestions(domain) {
   }
 
   // ------------------------------------------------ Hedef önceliği
+  // Menü/alt bilgi hedefleri zaten sitenin çoğundan bağlantı alır (kenarlarının yalnızca örneği saklanır)
+  const sitewide = Math.max(80, pages.length * 0.4);
   const targets = pages
-    .filter((p) => p.depth !== 0)
+    .filter((p) => p.depth !== 0 && p.inlinks < sitewide)
     .map((p) => {
       const g = gscByKey.get(pageKey(p.url));
       const striking = g && g.position > 3 && g.position <= 20 && g.impressions >= 20;
@@ -83,6 +85,17 @@ export async function linkSuggestions(domain) {
     .filter((p) => p.inlinks <= 5 || p.striking)
     .sort((a, b) => b.priority - a.priority)
     .slice(0, MAX_TARGETS);
+
+  const { rows: edges } = await query(
+    'SELECT source_url, target_url, anchor FROM audit_links WHERE audit_id = $1 AND target_url = ANY($2::text[])',
+    [audit.id, targets.map((t) => t.url)],
+  );
+  const linked = new Set(edges.map((e) => `${e.source_url}\n${e.target_url}`));
+  const anchorsTo = new Map();
+  for (const e of edges) {
+    if (!anchorsTo.has(e.target_url)) anchorsTo.set(e.target_url, []);
+    if (e.anchor) anchorsTo.get(e.target_url).push(e.anchor);
+  }
 
   const result = [];
   for (const t of targets) {
@@ -144,17 +157,17 @@ export async function linkSuggestions(domain) {
   }
 
   // Genel anchor sağlığı: jenerik anchor ("tıklayın", "devamı") kullanan bağlantılar
-  const generic = edges.filter((e) => e.anchor && GENERIC_ANCHOR.test(e.anchor.trim()));
+  const generic = anchorStats.filter((a) => GENERIC_ANCHOR.test(a.anchor.trim()));
   return {
     summary: {
       targets: result.length,
       suggestions: result.reduce((s, r) => s + r.suggestions.length, 0),
       orphans: result.filter((r) => r.inlinks === 0).length,
       striking: result.filter((r) => r.striking).length,
-      genericAnchors: generic.length,
-      edges: edges.length,
+      genericAnchors: generic.reduce((s, a) => s + a.n, 0),
+      edges: linkTotal.n,
     },
-    genericSamples: [...new Map(generic.map((e) => [e.anchor.toLowerCase(), e])).values()].slice(0, 10).map((e) => ({ anchor: e.anchor, source: e.source_url, target: e.target_url })),
+    genericSamples: [...new Map(generic.map((a) => [a.anchor.toLowerCase(), a])).values()].slice(0, 10).map(({ anchor, source, target }) => ({ anchor, source, target })),
     targets: result,
   };
 }

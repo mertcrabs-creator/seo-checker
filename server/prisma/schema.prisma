@@ -111,8 +111,10 @@ model Domain {
   monitorCheckedAt  DateTime? @map("monitor_checked_at") @db.Timestamptz(6)
   /// Şema oluşturucu için kullanıcının seçtiği sektör (boş = otomatik tespit)
   businessType      String?   @map("business_type")
+  /// Yapay zekâ yanıtlarında markanın aranacağı adlar (boş = alan adından türetilir)
+  aiBrandTerms      String[]  @default([]) @map("ai_brand_terms")
 
-  user                 User                   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user                User                   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   rankSnapshots        RankSnapshot[]
   rankChecks           RankCheck[]
   gscDaily             GscDaily[]
@@ -138,6 +140,8 @@ model Domain {
   logAnalyses          LogAnalysis[]
   serpTracked          SerpTrackedKeyword[]
   serpSnapshots        SerpSnapshot[]
+  aiPrompts            AiPrompt[]
+  aiPromptResults      AiPromptResult[]
   sitemapUrls          DomainSitemapUrl[]
   contentBriefs        ContentBrief[]
   rankDropAnalyses     RankDropAnalysis[]
@@ -771,6 +775,48 @@ model SerpTrackedKeyword {
 
   @@unique([domainId, keyword, country, device])
   @@map("serp_tracked_keywords")
+}
+
+/// Yapay zekâ görünürlüğü: düzenli olarak ChatGPT / Claude / Perplexity / Gemini'ye sorulan sorular
+model AiPrompt {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  domainId      String    @map("domain_id") @db.Uuid
+  prompt        String
+  /// Web aramasının konumu (alpha-3, boş = konumsuz)
+  country       String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastCheckedAt DateTime? @map("last_checked_at") @db.Timestamptz(6)
+
+  domain  Domain           @relation(fields: [domainId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  results AiPromptResult[]
+
+  @@unique([domainId, prompt])
+  @@map("ai_prompts")
+}
+
+model AiPromptResult {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  domainId    String   @map("domain_id") @db.Uuid
+  promptId    String   @map("prompt_id") @db.Uuid
+  provider    String
+  model       String?
+  status      String   @default("ok")
+  error       String?
+  answer      String?
+  mentioned   Boolean  @default(false)
+  /// Yanıtta anılan markalar arasında ilk anılma sırası (1 = ilk)
+  mentionRank Int?     @map("mention_rank")
+  cited       Boolean  @default(false)
+  sources     Json     @default("[]") @db.JsonB
+  brands      Json     @default("[]") @db.JsonB
+  checkedAt   DateTime @default(now()) @map("checked_at") @db.Timestamptz(6)
+
+  domain Domain   @relation(fields: [domainId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  prompt AiPrompt @relation(fields: [promptId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([domainId, checkedAt(sort: Desc)], map: "ai_prompt_results_domain_idx")
+  @@index([promptId, provider, checkedAt(sort: Desc)], map: "ai_prompt_results_prompt_idx")
+  @@map("ai_prompt_results")
 }
 
 /// Bir kelimenin Google sonuç sayfası anlık görüntüsü: sıra, ilk 10, AI Overview, snippet, SSS kutusu vb.

@@ -13,7 +13,8 @@ import { schemaReport } from '../services/insights/schemaReportService.js';
 import { geoReport } from '../services/insights/geoService.js';
 import { generateSchema, schemaPlan, setSector } from '../services/insights/schemaGenerator.js';
 import * as rankDrops from '../services/insights/rankDropService.js';
-import { monitorQueue, serpQueue } from '../services/jobQueue.js';
+import { aiVisibilityQueue, monitorQueue, serpQueue } from '../services/jobQueue.js';
+import * as aiVisibility from '../services/insights/aiVisibilityService.js';
 import * as briefs from '../services/insights/briefService.js';
 import { contentIdeas } from '../services/insights/contentIdeasService.js';
 import { competitorIntel } from '../services/insights/competitorIntelService.js';
@@ -24,6 +25,7 @@ import {
   annotationIdParam, annotationRangeQuery, annotationSchema, changesQuery, competitorIdParam, competitorSchema, decayPageQuery,
   logIdParam, logLatestQuery, logSummarySchema, logVerifySchema, briefIdParam, briefSchema, competitorChangesQuery, serpTrackIdParam, serpTrackSchema,
   rankDropAnalysisSchema, rankDropIdParam, schemaGenerateSchema, schemaSectorSchema,
+  aiBrandSchema, aiCheckSchema, aiPromptIdParam, aiPromptSchema,
 } from '../validation/schemas.js';
 
 /** /api/domains/:id/insights — alan adı sahipliği üst router'da (loadDomain) doğrulanır. */
@@ -180,6 +182,38 @@ router.delete('/serp/keywords/:trackId', validate({ params: serpTrackIdParam }),
 router.post('/serp/check', heavyJobLimiter, async (req, res) => {
   if (serpQueue.has(req.domain.id)) throw conflict('Kontrol zaten sürüyor');
   serpQueue.add(req.domain.id, () => serp.runChecks(req.domain));
+  res.status(202).json({ status: 'running' });
+});
+
+// ------------------------------------------------------------------ Yapay zekâ görünürlüğü (prompt takibi)
+router.get('/ai-visibility', async (req, res) => {
+  res.json({ ...(await aiVisibility.aiOverview(req.domain)), running: aiVisibilityQueue.has(req.domain.id) });
+});
+
+router.get('/ai-visibility/suggestions', async (req, res) => {
+  res.json({ suggestions: await aiVisibility.suggestPrompts(req.domain) });
+});
+
+router.post('/ai-visibility/prompts', validate({ body: aiPromptSchema }), async (req, res) => {
+  res.status(201).json(await aiVisibility.addPrompts(req.domain, req.valid.body.items));
+});
+
+router.get('/ai-visibility/prompts/:promptId', validate({ params: aiPromptIdParam }), async (req, res) => {
+  res.json(await aiVisibility.promptDetail(req.domain, req.valid.params.promptId));
+});
+
+router.delete('/ai-visibility/prompts/:promptId', validate({ params: aiPromptIdParam }), async (req, res) => {
+  await aiVisibility.removePrompt(req.domain, req.valid.params.promptId);
+  res.status(204).end();
+});
+
+router.put('/ai-visibility/brand', validate({ body: aiBrandSchema }), async (req, res) => {
+  res.json(await aiVisibility.setBrandTerms(req.domain, req.valid.body.terms));
+});
+
+router.post('/ai-visibility/check', heavyJobLimiter, validate({ body: aiCheckSchema }), async (req, res) => {
+  if (aiVisibilityQueue.has(req.domain.id)) throw conflict('Kontrol zaten sürüyor');
+  aiVisibilityQueue.add(req.domain.id, () => aiVisibility.runChecks(req.domain, { force: req.valid.body.force }));
   res.status(202).json({ status: 'running' });
 });
 

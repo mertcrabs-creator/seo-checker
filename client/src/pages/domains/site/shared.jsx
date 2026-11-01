@@ -5,8 +5,15 @@ import { errorMessage } from '../../../api/client';
 import { domainApi } from '../../../api/endpoints';
 import { Alert, EmptyState, Spinner, scoreStatus } from '../../../components/ui/Feedback';
 import { useToast } from '../../../components/ui/Toast';
+import { fmt } from '../../../utils/format';
 
 const isRunning = (a) => ['queued', 'running'].includes(a?.status);
+
+/** Sürmekte olan taramanın durumu; ilerleme tarama sırasında birkaç saniyede bir güncellenir. */
+export function auditProgress(audit) {
+  if (audit?.status === 'queued') return 'Tarama sırada bekliyor.';
+  return audit?.pages_crawled ? `${fmt.num(audit.pages_crawled)} / ${fmt.num(audit.maxPages)} sayfa tarandı.` : 'Sayfalar keşfediliyor.';
+}
 
 /** Son tarama durumu (Site Sağlığı sekmesiyle aynı önbellek anahtarı). */
 export function useLatestAudit(domainId) {
@@ -48,7 +55,7 @@ export function SiteAuditBanner({ domain }) {
     return (
       <Alert type="info">
         <span className="row" style={{ gap: 8 }}>
-          <Spinner size={14} /> Site taranıyor. Sonuçlar tarama bitince otomatik güncellenecek.
+          <Spinner size={14} /> {auditProgress(audit)} Sonuçlar tarama bitince otomatik güncellenecek.
         </span>
       </Alert>
     );

@@ -5,26 +5,105 @@ import { query, withTransaction } from '../../db/pool.js';
 import { safeFetch } from '../../utils/safeFetch.js';
 import { afterAudit } from '../alertService.js';
 import { detectAuditChanges } from '../changeService.js';
+import { analyzeInWorker } from './analyzePool.js';
 import { computeScore, pageScore } from './issueCatalog.js';
-import { analyzePage, isCrawlable, normalizeUrl } from './pageAnalyzer.js';
+import { isCrawlable, normalizeUrl } from './pageAnalyzer.js';
 import { isAllowed, parseRobots } from './robots.js';
 
-const CONCURRENCY = 4;
-const MAX_SITEMAP_URLS = 10_000;
+const CONCURRENCY = 6;
+const MAX_SITEMAP_URLS = 50_000;
+const MAX_SITEMAP_FILES = 50;
+const MAX_RETRY_PAGES = 300; // son geçişte tek tek denenecek sayfa üst sınırı (sayfa başına 2+ sn)
+// Tek tük geçici hata binlerce sayfalık taramayı saatlerce yavaşlatmasın: geri çekilme sınırlı, toparlanma hızlı
+const MAX_GAP_MS = 5_000;
+const RECOVER_AFTER = 5;
+const PROGRESS_EVERY_MS = 5_000;
+// Menü/alt bilgi bağlantıları sayfa sayısıyla çarpılır ve grafiğe bilgi katmaz: büyük sitelerde örnekleri saklanır
+const TEMPLATE_LINK_MIN_PAGES = 200;
+const TEMPLATE_LINK_SHARE = 0.5;
+const TEMPLATE_LINK_SAMPLE = 20;
 
 const tryFetch = (url, opts) => safeFetch(url, opts).catch((error) => ({ error }));
 const isHtml = (res) => /text\/html|application\/xhtml/i.test(String(res.headers?.['content-type'] || ''));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Geçici hatalar: sunucu yük altında / hız sınırı uyguluyor; tekrar denenir
+const TRANSIENT_CODES = new Set([
+  'ETIMEOUT', 'ETIMEDOUT', 'ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'EAI_AGAIN', 'EABORTED', 'ENETUNREACH', 'EHOSTUNREACH',
+  'ERR_STREAM_PREMATURE_CLOSE',
+]);
+const TRANSIENT_STATUS = new Set([408, 425, 429, 502, 503, 504, 520, 521, 522, 523, 524]);
+const isTransient = (res) =>
+  res.error ? TRANSIENT_CODES.has(res.error.code) || /socket hang up/i.test(res.error.message) : TRANSIENT_STATUS.has(res.status);
+
+/**
+ * Uyarlanabilir hız: geçici hatada eşzamanlılık düşer ve istekler arası bekleme artar,
+ * ardışık başarılarla yavaşça eski hızına döner. Büyük siteler yoğun taramayı yavaşlatır/engeller.
+ */
+function createThrottle(max) {
+  let nextAt = 0;
+  let okStreak = 0;
+  const t = {
+    limit: max,
+    gapMs: 0,
+    async wait() {
+      const now = Date.now();
+      const at = Math.max(now, nextAt);
+      nextAt = at + t.gapMs;
+      if (at > now) await sleep(at - now);
+    },
+    ok() {
+      if (++okStreak < RECOVER_AFTER) return;
+      okStreak = 0;
+      t.gapMs = t.gapMs > 100 ? Math.floor(t.gapMs / 2) : 0;
+      if (t.limit < max) t.limit++;
+    },
+    fail() {
+      okStreak = 0;
+      t.limit = Math.max(1, t.limit - 1);
+      t.gapMs = Math.min(MAX_GAP_MS, Math.max(500, t.gapMs * 2));
+    },
+  };
+  return t;
+}
+
+/** Retry-After başlığı (saniye veya tarih) varsa ona uyulur, yoksa üstel bekleme. */
+function retryDelay(res, attempt) {
+  const ra = res.headers?.['retry-after'];
+  if (ra) {
+    const sec = Number(ra);
+    const ms = Number.isFinite(sec) ? sec * 1000 : Date.parse(ra) - Date.now();
+    if (ms > 0) return Math.min(ms, 120_000);
+  }
+  return Math.min(30_000, 2000 * 2 ** attempt) + Math.random() * 1000;
+}
+
+/** Geçici hatalarda artan zaman aşımıyla tekrar dener; kalıcı sonuç (200/404/301...) hemen döner. */
+async function fetchWithRetry(url, throttle, { attempts = 4, timeoutMs = 20_000, ...opts } = {}) {
+  let res;
+  for (let i = 0; i < attempts; i++) {
+    await throttle.wait();
+    res = await tryFetch(url, { ...opts, timeoutMs: Math.min(90_000, timeoutMs + i * 15_000) });
+    if (!isTransient(res)) {
+      throttle.ok();
+      return res;
+    }
+    throttle.fail();
+    if (i < attempts - 1) await sleep(retryDelay(res, i));
+  }
+  return res;
+}
 
 /** Site haritasındaki URL'ler -> lastmod (YYYY-MM-DD veya null). */
-async function loadSitemaps(urls, siteInfo) {
+async function loadSitemaps(urls, siteInfo, throttle) {
   const found = new Map();
   const queue = [...urls];
   const visited = new Set();
-  while (queue.length && visited.size < 15 && found.size < MAX_SITEMAP_URLS) {
+  while (queue.length && visited.size < MAX_SITEMAP_FILES && found.size < MAX_SITEMAP_URLS) {
     const url = queue.shift();
     if (visited.has(url)) continue;
     visited.add(url);
-    const res = await tryFetch(url, { timeoutMs: 20_000, maxBytes: 20 * 1024 * 1024 });
+    const res = await fetchWithRetry(url, throttle, { attempts: 3, timeoutMs: 60_000, maxBytes: 50 * 1024 * 1024 });
     if (res.error || res.status !== 200) continue;
     siteInfo.sitemap.found = true;
     siteInfo.sitemap.files.push(url);
@@ -115,7 +194,8 @@ function checkHreflang(pages) {
 }
 
 /** Site sağlığı taraması: site düzeyi kontroller + BFS ile sayfa taraması. */
-export async function crawlSite(hostname, maxPages) {
+export async function crawlSite(hostname, maxPages, { onProgress } = {}) {
+  const deadline = Date.now() + config.auditMaxMinutes * 60_000;
   const siteIssues = [];
   const siteInfo = {
     https: true,
@@ -123,13 +203,14 @@ export async function crawlSite(hostname, maxPages) {
     sitemap: { found: false, files: [], urlCount: 0 },
     statusCodes: {},
   };
+  const throttle = createThrottle(CONCURRENCY);
 
   // ---------------------------------------------------- Ana sayfa / protokol
-  let home = await tryFetch(`https://${hostname}/`);
+  let home = await fetchWithRetry(`https://${hostname}/`, throttle);
   if (home.error) {
     siteInfo.https = false;
     siteIssues.push({ code: 'no_https' });
-    home = await tryFetch(`http://${hostname}/`);
+    home = await fetchWithRetry(`http://${hostname}/`, throttle);
     if (home.error) throw new Error(`Siteye ulaşılamadı: ${home.error.message}`);
   } else {
     const plainHttp = await tryFetch(`http://${hostname}/`, { method: 'HEAD' });
@@ -162,6 +243,7 @@ export async function crawlSite(hostname, maxPages) {
   const sitemapUrls = await loadSitemaps(
     robots.sitemaps.length ? robots.sitemaps.slice(0, 10) : [`${origin}/sitemap.xml`, `${origin}/sitemap_index.xml`],
     siteInfo,
+    throttle,
   );
   siteInfo.sitemap.urlCount = sitemapUrls.size;
   if (!siteInfo.sitemap.found) siteIssues.push({ code: 'sitemap_missing' });
@@ -174,7 +256,19 @@ export async function crawlSite(hostname, maxPages) {
   // Ana sayfaya giden yönlendirmeler site düzeyinde değerlendirildi; sayfa kaydına yansımasın
   const queue = [{ url: startUrl, depth: 0, prefetched: { ...home, redirects: [] } }];
   let sitemapSeeded = false;
+  let retryPassDone = false;
+  let timedOut = false;
   let active = 0;
+  let lastProgress = Date.now();
+
+  // Aynı URL ve metin yüzlerce sayfada tekrar eder; worker'dan her biri ayrı kopya olarak gelir
+  const strings = new Map();
+  const shared = (s) => {
+    const known = strings.get(s);
+    if (known !== undefined) return known;
+    strings.set(s, s);
+    return s;
+  };
 
   const enqueue = (url, depth) => {
     if (seen.size >= maxPages * 3 || seen.has(url)) return;
@@ -184,8 +278,8 @@ export async function crawlSite(hostname, maxPages) {
     queue.push({ url, depth });
   };
 
-  const processItem = async ({ url, depth, prefetched }) => {
-    const res = prefetched || (await tryFetch(url));
+  const processItem = async ({ url, depth, prefetched, finalPass }) => {
+    const res = prefetched || (await fetchWithRetry(url, throttle, finalPass ? { attempts: 3, timeoutMs: 45_000 } : {}));
     const record = { url, depth, statusCode: null, loadMs: null, bytes: null };
     const issues = [];
     let links = [];
@@ -193,6 +287,10 @@ export async function crawlSite(hostname, maxPages) {
     let keywords = [];
     let data = {};
 
+    if (finalPass) {
+      const previous = pages.get(url)?.record.statusCode;
+      if (previous) siteInfo.statusCodes[previous]--;
+    }
     if (res.error) {
       issues.push({ code: 'fetch_failed', detail: res.error.message });
     } else {
@@ -209,38 +307,57 @@ export async function crawlSite(hostname, maxPages) {
       else if (res.status === 200 && isHtml(res)) {
         const finalHost = new URL(res.finalUrl).hostname;
         if (finalHost === siteHost) {
-          const analysis = analyzePage(res, siteHost);
+          const analysis = await analyzeInWorker(res, siteHost);
           issues.push(...analysis.issues);
-          links = analysis.links;
-          anchors = analysis.anchors;
-          keywords = analysis.keywords;
+          links = analysis.links.map(shared);
+          anchors = new Map([...analysis.anchors].map(([target, text]) => [shared(target), shared(text)]));
+          keywords = analysis.keywords.map((k) => ({ ...k, keyword: shared(k.keyword) }));
           data = analysis.data;
         }
       }
     }
     if (typeof depth === 'number' && depth >= 4) issues.push({ code: 'deep_page', detail: `${depth} tık` });
-    pages.set(url, { record: { ...record, ...data }, issues, links, anchors, keywords });
+    pages.set(url, { record: { ...record, ...data }, issues, links, anchors, keywords, transient: isTransient(res) });
     for (const link of links) enqueue(link, typeof depth === 'number' ? depth + 1 : null);
   };
 
   await new Promise((resolve) => {
     const pump = () => {
-      while (active < CONCURRENCY && queue.length && pages.size + active < maxPages) {
+      timedOut ||= Date.now() >= deadline;
+      // Son geçişteki sayfalar zaten sayılı (sonuçları eski kaydın üzerine yazılır); bütçe sınırına takılmaz
+      while (!timedOut && active < throttle.limit && queue.length && (retryPassDone || pages.size + active < maxPages)) {
         const item = queue.shift();
         active++;
         processItem(item)
           .catch((err) => pages.set(item.url, { record: { url: item.url, depth: item.depth }, issues: [{ code: 'fetch_failed', detail: err.message }], links: [], keywords: [] }))
           .finally(() => {
             active--;
+            if (onProgress && Date.now() - lastProgress >= PROGRESS_EVERY_MS) {
+              lastProgress = Date.now();
+              onProgress(pages.size);
+            }
             pump();
           });
       }
       if (active > 0) return;
       // Bağlantılarla ulaşılamayan (yetim) sayfaları yakalamak için site haritası en sona eklenir
-      if (!sitemapSeeded && !queue.length && pages.size < maxPages) {
+      if (!timedOut && !sitemapSeeded && !queue.length && pages.size < maxPages) {
         sitemapSeeded = true;
         for (const u of sitemapUrls.keys()) enqueue(u, null);
         if (queue.length) return pump();
+      }
+      // Geçici hatayla (zaman aşımı, 429, 503...) kalan sayfalar: kısa bir moladan sonra tek tek, uzun süreyle yeniden
+      if (!timedOut && !retryPassDone) {
+        retryPassDone = true;
+        const failed = [...pages.values()].filter((p) => p.transient).slice(0, MAX_RETRY_PAGES);
+        if (failed.length) {
+          queue.length = 0; // burada kalanlar sayfa bütçesini aşanlardır
+          for (const { record } of failed) queue.push({ url: record.url, depth: record.depth, finalPass: true });
+          throttle.limit = 1;
+          throttle.gapMs = Math.max(throttle.gapMs, 2000);
+          setTimeout(pump, 15_000);
+          return;
+        }
       }
       resolve();
     };
@@ -289,7 +406,8 @@ export async function crawlSite(hostname, maxPages) {
     if (fav.error || fav.status !== 200) siteIssues.push({ code: 'favicon_missing' });
   }
 
-  analyzeSiteContent({ pages, okPages, startUrl, sitemapUrls, siteInfo, crawlComplete: pages.size < maxPages });
+  siteInfo.truncated = timedOut ? 'time' : pages.size >= maxPages ? 'pages' : null;
+  analyzeSiteContent({ pages, okPages, startUrl, sitemapUrls, siteInfo, crawlComplete: !siteInfo.truncated });
 
   const ttfbs = [...pages.values()].map((p) => p.record.loadMs).filter(Number.isFinite);
   siteInfo.avgLoadMs = ttfbs.length ? Math.round(ttfbs.reduce((a, b) => a + b, 0) / ttfbs.length) : null;
@@ -325,10 +443,54 @@ export async function syncSitemapUrls(client, table, ownerCol, ownerId, sitemapU
   return { added: before.size ? added : [], removed };
 }
 
+/**
+ * İç bağlantı grafiği: sadece taranan sayfalar arası kenarlar (iç link önerileri ve anchor analizi).
+ * Şablon hedeflerin kenarları sayfa sayısıyla büyür; gelen bağlantı sayıları audit_pages'te tam olduğundan örnekleri yeterlidir.
+ */
+function* edgeRows(auditId, pages) {
+  const inlinks = new Map(pages.map((p) => [p.record.url, p.record.inlinks]));
+  const linking = pages.filter((p) => p.links.length).length;
+  const templateAt = linking >= TEMPLATE_LINK_MIN_PAGES ? linking * TEMPLATE_LINK_SHARE : Infinity;
+  const sampled = new Map();
+  for (const { record: r, links, anchors } of pages) {
+    for (const l of links) {
+      if (l === r.url || !inlinks.has(l)) continue;
+      if (inlinks.get(l) >= templateAt) {
+        const n = sampled.get(l) || 0;
+        if (n >= TEMPLATE_LINK_SAMPLE) continue;
+        sampled.set(l, n + 1);
+      }
+      yield [auditId, r.url, l, anchors?.get(l) ?? null];
+    }
+  }
+}
+
+function* keywordRows(auditId, pages) {
+  for (const { record: r, keywords } of pages) {
+    for (const k of keywords) yield [auditId, r.url, k.keyword, k.score, k.count, k.density, k.inTitle, k.inH1, k.inMeta, k.inUrl, k.inHeadings];
+  }
+}
+
+/** Eski taramaların ayrıntı satırlarını siler; audits satırı (puan geçmişi) kalır. Karşılaştırmalar yalnızca son iki taramayı kullanır. */
+async function pruneAuditDetails(domainId) {
+  const { rows } = await query(
+    `SELECT id FROM audits WHERE domain_id = $1 AND status = 'completed' ORDER BY created_at DESC OFFSET $2`,
+    [domainId, config.auditKeepDetails],
+  );
+  if (!rows.length) return;
+  const ids = rows.map((r) => r.id);
+  await withTransaction(async (client) => {
+    for (const table of ['audit_links', 'audit_keywords', 'audit_issues', 'audit_pages']) {
+      await client.query(`DELETE FROM ${table} WHERE audit_id = ANY($1::uuid[])`, [ids]);
+    }
+  }, { statementTimeoutMs: 5 * 60_000 });
+}
+
 export async function runAudit(auditId, domainId, hostname) {
   await query("UPDATE audits SET status = 'running', started_at = now() WHERE id = $1", [auditId]);
   try {
-    const { startUrl, pages, siteIssues, siteInfo, sitemapUrls } = await crawlSite(hostname, config.auditMaxPages);
+    const onProgress = (crawled) => query('UPDATE audits SET pages_crawled = $2 WHERE id = $1', [auditId, crawled]).catch(() => {});
+    const { startUrl, pages, siteIssues, siteInfo, sitemapUrls } = await crawlSite(hostname, config.auditMaxPages, { onProgress });
 
     const issueRows = [
       ...siteIssues.map((i) => [auditId, i.code, startUrl, i.detail || null]),
@@ -338,6 +500,7 @@ export async function runAudit(auditId, domainId, hostname) {
     for (const [, code, url] of issueRows) (counts[code] ||= new Set()).add(url);
     const score = computeScore(Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, v.size])), pages.length);
 
+    // Binlerce sayfalık taramada toplu yazım varsayılan 30 sn sorgu sınırını aşabilir
     await withTransaction(async (client) => {
       await bulkInsert(
         client,
@@ -360,26 +523,15 @@ export async function runAudit(auditId, domainId, hostname) {
           r.primaryKeyword ?? null, r.schemaReport ? JSON.stringify(r.schemaReport) : null,
           r.outline?.length ? JSON.stringify(r.outline) : null, r.publishedAt ?? null, r.modifiedAt ?? null, r.geo ? JSON.stringify(r.geo) : null,
         ]),
+        1_000, // satırlar JSON kolonlarıyla büyük; tek parametre paketi şişmesin
       );
-      // İç bağlantı grafiği: sadece taranan sayfalar arası kenarlar (iç link önerileri ve anchor analizi)
-      const crawled = new Set(pages.map((p) => p.record.url));
-      await bulkInsert(
-        client,
-        'audit_links',
-        ['audit_id', 'source_url', 'target_url', 'anchor'],
-        ['uuid', 'text', 'text', 'text'],
-        pages.flatMap(({ record: r, links, anchors }) =>
-          links.filter((l) => l !== r.url && crawled.has(l)).map((l) => [auditId, r.url, l, anchors?.get(l) ?? null]),
-        ),
-      );
+      await bulkInsert(client, 'audit_links', ['audit_id', 'source_url', 'target_url', 'anchor'], ['uuid', 'text', 'text', 'text'], edgeRows(auditId, pages));
       await bulkInsert(
         client,
         'audit_keywords',
         ['audit_id', 'url', 'keyword', 'score', 'count', 'density', 'in_title', 'in_h1', 'in_meta', 'in_url', 'in_headings'],
         ['uuid', 'text', 'text', 'real', 'int', 'real', 'bool', 'bool', 'bool', 'bool', 'bool'],
-        pages.flatMap(({ record: r, keywords }) =>
-          keywords.map((k) => [auditId, r.url, k.keyword, k.score, k.count, k.density, k.inTitle, k.inH1, k.inMeta, k.inUrl, k.inHeadings]),
-        ),
+        keywordRows(auditId, pages),
       );
       await bulkInsert(client, 'audit_issues', ['audit_id', 'code', 'url', 'detail'], ['uuid', 'text', 'text', 'text'], issueRows);
       await syncSitemapUrls(client, 'domain_sitemap_urls', 'domain_id', domainId, sitemapUrls);
@@ -387,9 +539,10 @@ export async function runAudit(auditId, domainId, hostname) {
         "UPDATE audits SET status = 'completed', score = $2, pages_crawled = $3, site_info = $4, finished_at = now() WHERE id = $1",
         [auditId, score, pages.length, JSON.stringify(siteInfo)],
       );
-    });
+    }, { statementTimeoutMs: 10 * 60_000 });
     await detectAuditChanges(auditId, domainId);
     await afterAudit(auditId, domainId, 'completed');
+    await pruneAuditDetails(domainId).catch((err) => console.warn('[audit] eski tarama temizliği', err.message));
   } catch (err) {
     await query("UPDATE audits SET status = 'failed', error = $2, finished_at = now() WHERE id = $1", [auditId, String(err.message).slice(0, 500)]);
     await afterAudit(auditId, domainId, 'failed', err.message);

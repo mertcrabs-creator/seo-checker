@@ -51,10 +51,15 @@ export async function query(text, params) {
   }
 }
 
-export async function withTransaction(fn) {
+/**
+ * `statementTimeoutMs`: büyük toplu yazımlar (yüz binlerce satır) varsayılan 30 sn sorgu sınırını aşabilir;
+ * SET LOCAL ile sadece bu işlem için yükseltilir, işlem bitince havuzdaki bağlantı varsayılana döner.
+ */
+export async function withTransaction(fn, { statementTimeoutMs } = {}) {
   const client = await connect();
   try {
     await client.query('BEGIN');
+    if (statementTimeoutMs) await client.query(`SET LOCAL statement_timeout = ${Math.trunc(statementTimeoutMs)}`);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;

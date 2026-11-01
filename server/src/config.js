@@ -23,7 +23,11 @@ const schema = z.object({
   GOOGLE_REDIRECT_URI: z.string().optional().default(''),
   PAGESPEED_API_KEY: z.string().optional().default(''),
   GSC_SYNC_DAYS: z.coerce.number().int().min(7).max(480).default(90),
-  AUDIT_MAX_PAGES: z.coerce.number().int().min(1).max(500).default(100),
+  AUDIT_MAX_PAGES: z.coerce.number().int().min(1).max(20_000).default(5000),
+  // Yavaş/kısıtlayan sitede tarama kuyruğu kilitlemesin: süre dolunca taranan kısım raporlanır
+  AUDIT_MAX_MINUTES: z.coerce.number().int().min(5).max(720).default(120),
+  // Sayfa/kelime/bağlantı ayrıntısı saklanan son tarama sayısı (karşılaştırma için en az 2); puan geçmişi her zaman kalır
+  AUDIT_KEEP_DETAILS: z.coerce.number().int().min(2).max(20).default(2),
   DATAFORSEO_LOGIN: z.string().optional().default(''),
   DATAFORSEO_PASSWORD: z.string().optional().default(''),
   RANK_KEYWORDS_LIMIT: z.coerce.number().int().min(10).max(1000).default(1000),
@@ -47,6 +51,18 @@ const schema = z.object({
   SERP_QUOTA_RESERVE: z.coerce.number().int().min(0).max(1000).default(20),
   SERP_AI_OVERVIEW_FETCH: z.enum(['true', 'false', '1', '0']).default('true').transform((v) => v === 'true' || v === '1'),
   AUTOCOMPLETE_ENABLED: z.enum(['true', 'false', '1', '0']).default('true').transform((v) => v === 'true' || v === '1'),
+  // Yapay zekâ görünürlüğü: her sağlayıcı yalnızca anahtarı tanımlıysa sorgulanır
+  ANTHROPIC_API_KEY: z.string().optional().default(''),
+  OPENAI_API_KEY: z.string().optional().default(''),
+  PERPLEXITY_API_KEY: z.string().optional().default(''),
+  GEMINI_API_KEY: z.string().optional().default(''),
+  AI_CLAUDE_MODEL: z.string().optional().default('claude-opus-5-5'),
+  AI_OPENAI_MODEL: z.string().optional().default('gpt-5.5'),
+  AI_GEMINI_MODEL: z.string().optional().default('gemini-3.8-flash'),
+  // Boşsa Perplexity'nin kendi modeli (effort: fast); doluysa ör. openai/gpt-5.6-sol
+  AI_PERPLEXITY_MODEL: z.string().optional().default(''),
+  AI_PROMPT_LIMIT: z.coerce.number().int().min(1).max(200).default(25),
+  AI_TRACK_INTERVAL_DAYS: z.coerce.number().int().min(1).max(60).default(7),
   // Takip scriptinin (CrabRank) ve veri toplama ucunun herkese açık adresi; boşsa CLIENT_ORIGIN (API aynı origin'den /api ile sunuluyorsa)
   TRACKING_PUBLIC_URL: z.union([z.string().url(), z.literal('')]).optional().default(''),
   TRACKING_RETENTION_DAYS: z.coerce.number().int().min(7).max(800).default(90),
@@ -93,6 +109,8 @@ export const config = Object.freeze({
   pagespeedApiKey: env.PAGESPEED_API_KEY,
   gscSyncDays: env.GSC_SYNC_DAYS,
   auditMaxPages: env.AUDIT_MAX_PAGES,
+  auditMaxMinutes: env.AUDIT_MAX_MINUTES,
+  auditKeepDetails: env.AUDIT_KEEP_DETAILS,
   dataforseo: {
     login: env.DATAFORSEO_LOGIN,
     password: env.DATAFORSEO_PASSWORD,
@@ -118,6 +136,14 @@ export const config = Object.freeze({
   // CrUX History API anahtarı (yoksa PageSpeed anahtarı denenir; ikisi aynı Google Cloud projesinden olabilir)
   cruxKey: env.CRUX_API_KEY || env.PAGESPEED_API_KEY,
   autocompleteEnabled: env.AUTOCOMPLETE_ENABLED,
+  ai: {
+    claude: { key: env.ANTHROPIC_API_KEY, model: env.AI_CLAUDE_MODEL },
+    openai: { key: env.OPENAI_API_KEY, model: env.AI_OPENAI_MODEL },
+    perplexity: { key: env.PERPLEXITY_API_KEY, model: env.AI_PERPLEXITY_MODEL },
+    gemini: { key: env.GEMINI_API_KEY, model: env.AI_GEMINI_MODEL },
+    promptLimit: env.AI_PROMPT_LIMIT,
+    intervalDays: env.AI_TRACK_INTERVAL_DAYS,
+  },
   tracking: {
     publicUrl: (env.TRACKING_PUBLIC_URL || env.CLIENT_ORIGIN.split(',')[0]).trim().replace(/\/$/, ''),
     retentionDays: env.TRACKING_RETENTION_DAYS,

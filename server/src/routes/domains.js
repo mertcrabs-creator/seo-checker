@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { config } from '../config.js';
 import { query, withTransaction } from '../db/pool.js';
 import { heavyJobLimiter } from '../middleware/security.js';
 import { validate } from '../middleware/validate.js';
@@ -221,17 +222,14 @@ router.get('/:id/audits/latest', withDomain, async (req, res) => {
   );
   const audit = rows[0];
   if (!audit) return res.json({ audit: null });
+  audit.maxPages = config.auditMaxPages;
   if (audit.status !== 'completed') return res.json({ audit });
 
-  const [issues, pages, previous] = await Promise.all([
+  // Sayfa listesi burada dönmez (bu uç sık çağrılır): sayfalı olarak /site/pages'ten gelir
+  const [issues, previous] = await Promise.all([
     query(
       `SELECT code, COUNT(DISTINCT url)::int AS pages, (array_agg(detail) FILTER (WHERE detail IS NOT NULL))[1] AS sample
          FROM audit_issues WHERE audit_id = $1 GROUP BY code`,
-      [audit.id],
-    ),
-    query(
-      `SELECT url, status_code, load_ms, bytes, title, meta_description, h1, word_count, depth, issue_count
-         FROM audit_pages WHERE audit_id = $1 ORDER BY issue_count DESC, url LIMIT 500`,
       [audit.id],
     ),
     query(
@@ -260,7 +258,6 @@ router.get('/:id/audits/latest', withDomain, async (req, res) => {
     summary,
     issues: issueList,
     categories: categoryScores,
-    pages: pages.rows,
   });
 });
 

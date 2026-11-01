@@ -20,6 +20,7 @@
     "gen:secrets": "node scripts/generate-secrets.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.1.0",
     "bcryptjs": "^3.0.2",
     "cheerio": "^1.0.0",
     "cookie-parser": "^1.4.7",

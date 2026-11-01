@@ -6,6 +6,8 @@ import { GSC_BASE, googleApi } from './googleService.js';
 
 const ROW_LIMIT = 25_000;
 const MAX_PAGES = 20; // boyut başına en fazla 500k satır
+// Büyük sitelerde kelime × ülke verisi 1M satıra ulaşır; silme/yazma 30 sn varsayılan sınırı aşar
+const SYNC_STATEMENT_TIMEOUT_MS = 15 * 60_000;
 
 const isoDate = (d) => d.toISOString().slice(0, 10);
 const addDays = (d, n) => new Date(d.getTime() + n * 86_400_000);
@@ -34,6 +36,24 @@ const DIMENSION_TABLES = [
   { dim: 'device', table: 'gsc_device_daily', col: 'device' },
 ];
 
+/**
+ * Artımlı senkron: pencere (GSC_SYNC_DAYS) zaten doluysa yalnızca son günler yeniden çekilir ve yazılır.
+ * Her senkronda 90 günün tamamını silip yazmak büyük sitelerde yüz binlerce satır demekti: sorgu zaman aşımı,
+ * ölü satır şişmesi ve veritabanı boyut sınırı. GSC verisi ~3 günde kesinleştiği için son günler her seferinde yenilenir.
+ */
+const REFRESH_DAYS = 5;
+
+async function syncWindow(domainId, startDate) {
+  const { rows: [have] } = await query(
+    'SELECT min(date)::text AS first, max(date)::text AS last FROM gsc_daily WHERE domain_id = $1',
+    [domainId],
+  );
+  // Pencerenin başı eksikse (ilk senkron, GSC_SYNC_DAYS artırıldı) tamamı çekilir
+  if (!have?.last || have.first > isoDate(addDays(new Date(`${startDate}T00:00:00Z`), 3))) return startDate;
+  const from = isoDate(addDays(new Date(`${have.last}T00:00:00Z`), -REFRESH_DAYS));
+  return from > startDate ? from : startDate;
+}
+
 export async function syncDomain(domainId, userId) {
   const { rows } = await query('SELECT gsc_property FROM domains WHERE id = $1 AND user_id = $2', [domainId, userId]);
   const property = rows[0]?.gsc_property;
@@ -43,19 +63,25 @@ export async function syncDomain(domainId, userId) {
   const startDate = isoDate(addDays(end, -(config.gscSyncDays - 1)));
   const endDate = isoDate(end);
   const qpStart = isoDate(addDays(end, -27));
+  const fetchStart = await syncWindow(domainId, startDate);
 
   // Google kotası için sıralı çekiyoruz
-  const daily = await fetchAll(userId, property, { startDate, endDate, dimensions: ['date'] });
+  const range = { startDate: fetchStart, endDate };
+  const daily = await fetchAll(userId, property, { ...range, dimensions: ['date'] });
   const byDim = {};
   for (const { dim } of DIMENSION_TABLES) {
-    byDim[dim] = await fetchAll(userId, property, { startDate, endDate, dimensions: ['date', dim] });
+    byDim[dim] = await fetchAll(userId, property, { ...range, dimensions: ['date', dim] });
   }
   const queryPage = await fetchAll(userId, property, { startDate: qpStart, endDate, dimensions: ['query', 'page'] });
   // Lokasyon bazlı sıralamalar: günlük kelime × ülke (en büyük boyut; 1M satıra kadar)
-  const queryCountry = await fetchAll(userId, property, { startDate, endDate, dimensions: ['date', 'query', 'country'] }, 40);
+  const queryCountry = await fetchAll(userId, property, { ...range, dimensions: ['date', 'query', 'country'] }, 40);
+
+  // Yenilenen günler + pencereden çıkan eski günler silinir (saklama süresi GSC_SYNC_DAYS)
+  const clearDaily = (client, table) =>
+    client.query(`DELETE FROM ${table} WHERE domain_id = $1 AND (date < $2 OR date >= $3)`, [domainId, startDate, fetchStart]);
 
   await withTransaction(async (client) => {
-    await client.query('DELETE FROM gsc_daily WHERE domain_id = $1 AND date BETWEEN $2 AND $3', [domainId, startDate, endDate]);
+    await clearDaily(client, 'gsc_daily');
     await bulkInsert(
       client,
       'gsc_daily',
@@ -65,7 +91,7 @@ export async function syncDomain(domainId, userId) {
     );
 
     for (const { dim, table, col } of DIMENSION_TABLES) {
-      await client.query(`DELETE FROM ${table} WHERE domain_id = $1 AND date BETWEEN $2 AND $3`, [domainId, startDate, endDate]);
+      await clearDaily(client, table);
       await bulkInsert(
         client,
         table,
@@ -84,7 +110,7 @@ export async function syncDomain(domainId, userId) {
       queryPage.map((r) => [domainId, r.keys[0], r.keys[1], ...metrics(r)]),
     );
 
-    await client.query('DELETE FROM gsc_query_country_daily WHERE domain_id = $1 AND date BETWEEN $2 AND $3', [domainId, startDate, endDate]);
+    await clearDaily(client, 'gsc_query_country_daily');
     await bulkInsert(
       client,
       'gsc_query_country_daily',
@@ -122,7 +148,7 @@ export async function syncDomain(domainId, userId) {
       "UPDATE domains SET sync_status = 'idle', sync_error = NULL, last_synced_at = now() WHERE id = $1",
       [domainId],
     );
-  });
+  }, { statementTimeoutMs: SYNC_STATEMENT_TIMEOUT_MS });
 }
 
 /**
@@ -152,7 +178,7 @@ export async function syncPageMonthly(domainId, userId) {
         ['uuid', 'date', 'text', 'int', 'int', 'real'],
         data.map((r) => [domainId, month, r.keys[0], ...metrics(r)]),
       );
-    });
+    }, { statementTimeoutMs: SYNC_STATEMENT_TIMEOUT_MS });
   }
 }
 

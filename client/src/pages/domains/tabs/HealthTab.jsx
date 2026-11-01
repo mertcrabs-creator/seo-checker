@@ -1,11 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, ChevronDown, ChevronRight, FileSearch, Play, Wrench } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import { errorMessage } from '../../../api/client';
 import { domainApi } from '../../../api/endpoints';
+import { DataTable, Pagination } from '../../../components/ui/DataTable';
 import { Alert, Delta, EmptyState, ScoreRing, SeverityBadge, Skeleton, Spinner } from '../../../components/ui/Feedback';
 import { useToast } from '../../../components/ui/Toast';
+import { useTableState } from '../../../hooks/useTableState';
 import { fmt, safeHref, shortUrl } from '../../../utils/format';
+import { auditProgress } from '../site/shared';
+
+const ISSUE_URL_LIMIT = 1000; // sunucudaki sorun ayrıntısı listesi sınırı
 
 const IssueRow = memo(function IssueRow({ issue, domainId, auditId }) {
   const [open, setOpen] = useState(false);
@@ -33,6 +38,7 @@ const IssueRow = memo(function IssueRow({ issue, domainId, auditId }) {
             <Wrench size={16} />
             <div><strong>Nasıl çözülür: </strong>{issue.fix}</div>
           </div>
+          {!issue.siteLevel && issue.pages > ISSUE_URL_LIMIT && <p className="hint">İlk {fmt.num(ISSUE_URL_LIMIT)} kayıt gösteriliyor.</p>}
           {!issue.siteLevel && (
             <div className="url-list">
               {details.isLoading ? (
@@ -60,6 +66,40 @@ const FILTERS = [
   { key: 'warning', label: 'Uyarı' },
   { key: 'notice', label: 'Bilgi' },
 ];
+
+const PAGE_COLUMNS = [
+  {
+    key: 'url', label: 'URL', sortable: true,
+    render: (p) => <div className="truncate" style={{ maxWidth: 280 }}><a href={safeHref(p.url)} target="_blank" rel="noopener noreferrer" title={p.url}>{shortUrl(p.url)}</a></div>,
+  },
+  {
+    key: 'status_code', label: 'Durum', align: 'right',
+    render: (p) => <span className={`badge ${p.status_code === 200 ? 'badge-good' : p.status_code >= 400 || !p.status_code ? 'badge-critical' : 'badge-warning'}`}>{p.status_code ?? 'Hata'}</span>,
+  },
+  { key: 'title', label: 'Title', render: (p) => <div className="truncate" style={{ maxWidth: 260 }} title={p.title || ''}>{p.title || <span className="muted">—</span>}</div> },
+  { key: 'word_count', label: 'Kelime', sortable: true, align: 'right', render: (p) => fmt.num(p.word_count) },
+  { key: 'load_ms', label: 'Yanıt', sortable: true, align: 'right', render: (p) => fmt.ms(p.load_ms) },
+  { key: 'depth', label: 'Derinlik', sortable: true, align: 'right', render: (p) => (p.depth >= 0 ? p.depth : '—') },
+  { key: 'issue_count', label: 'Sorun', sortable: true, align: 'right', render: (p) => p.issue_count },
+];
+
+function CrawledPages({ domainId, auditId }) {
+  const t = useTableState({ sort: 'issue_count', order: 'desc' });
+  const { data, isLoading } = useQuery({
+    queryKey: ['audit-pages', auditId, t.params],
+    queryFn: () => domainApi.sitePages(domainId, t.params),
+    placeholderData: keepPreviousData,
+  });
+  return (
+    <>
+      <DataTable
+        columns={PAGE_COLUMNS} rows={data?.rows || []} loading={isLoading} sort={t.sort} order={t.order} onSort={t.onSort}
+        rowKey={(p) => p.url} empty={<EmptyState icon={FileSearch} title="Taranan sayfa yok" />}
+      />
+      {!!data?.total && <Pagination page={t.page} pageSize={t.params.pageSize} total={data.total} onPage={t.setPage} />}
+    </>
+  );
+}
 
 export default function HealthTab({ domain }) {
   const id = domain.id;
@@ -112,7 +152,7 @@ export default function HealthTab({ domain }) {
     return (
       <div className="card">
         <EmptyState icon={Activity} title="Site taranıyor" action={startBtn}>
-          Sayfalar keşfediliyor ve analiz ediliyor. Site büyüklüğüne göre bu işlem birkaç dakika sürebilir.
+          {auditProgress(audit)} Büyük sitelerde tarama 30 dakikayı aşabilir; bu sayfadan ayrılsanız da arka planda devam eder.
         </EmptyState>
       </div>
     );
@@ -130,6 +170,13 @@ export default function HealthTab({ domain }) {
   const info = audit.site_info || {};
   return (
     <div className="stack">
+      {info.truncated && (
+        <Alert type="info">
+          {info.truncated === 'time'
+            ? `Tarama süre sınırına ulaştı; ${fmt.num(audit.pages_crawled)} sayfa raporlandı.`
+            : `Sayfa sınırına ulaşıldı: sitenin ilk ${fmt.num(audit.pages_crawled)} sayfası tarandı.`}
+        </Alert>
+      )}
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))' }}>
         <div className="card card-pad row" style={{ gap: 20, flexWrap: 'nowrap' }}>
           <ScoreRing score={audit.score} size={120} label="Sağlık puanı" />
@@ -174,7 +221,7 @@ export default function HealthTab({ domain }) {
         <div className="card-head" style={{ paddingBottom: 14 }}>
           <div className="segmented">
             <button className={view === 'issues' ? 'active' : ''} onClick={() => setView('issues')}>Sorunlar ({data.issues.length})</button>
-            <button className={view === 'pages' ? 'active' : ''} onClick={() => setView('pages')}>Taranan sayfalar ({data.pages.length})</button>
+            <button className={view === 'pages' ? 'active' : ''} onClick={() => setView('pages')}>Taranan sayfalar ({fmt.num(audit.pages_crawled)})</button>
           </div>
           {view === 'issues' && (
             <div className="segmented">
@@ -192,28 +239,7 @@ export default function HealthTab({ domain }) {
               <EmptyState icon={Activity} title="Bu filtrede sorun yok">Harika! Seçili kategori ve önem derecesinde tespit edilen bir sorun bulunmuyor.</EmptyState>
             )
           ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr><th>URL</th><th className="r">Durum</th><th>Title</th><th className="r">Kelime</th><th className="r">Yanıt</th><th className="r">Derinlik</th><th className="r">Sorun</th></tr>
-                </thead>
-                <tbody>
-                  {data.pages.map((p) => (
-                    <tr key={p.url}>
-                      <td className="truncate" style={{ maxWidth: 280 }}><a href={safeHref(p.url)} target="_blank" rel="noopener noreferrer" title={p.url}>{shortUrl(p.url)}</a></td>
-                      <td className="r">
-                        <span className={`badge ${p.status_code === 200 ? 'badge-good' : p.status_code >= 400 || !p.status_code ? 'badge-critical' : 'badge-warning'}`}>{p.status_code ?? 'Hata'}</span>
-                      </td>
-                      <td className="truncate" style={{ maxWidth: 260 }} title={p.title || ''}>{p.title || <span className="muted">—</span>}</td>
-                      <td className="r">{fmt.num(p.word_count)}</td>
-                      <td className="r">{fmt.ms(p.load_ms)}</td>
-                      <td className="r">{p.depth >= 0 ? p.depth : '—'}</td>
-                      <td className="r">{p.issue_count}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <CrawledPages domainId={id} auditId={audit.id} />
           )}
         </div>
       </div>

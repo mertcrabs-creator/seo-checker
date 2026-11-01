@@ -8,7 +8,8 @@ import { runCompetitor } from './insights/competitorService.js';
 import { dueDomains, runChecks } from './insights/serpTrackingService.js';
 import { runRefresh as runBacklinks } from './backlinks/backlinkService.js';
 import { runInspection } from './indexService.js';
-import { auditQueue, backlinkQueue, competitorQueue, indexQueue, monitorQueue, serpQueue, syncQueue } from './jobQueue.js';
+import { dueDomains as aiDueDomains, runChecks as runAiChecks } from './insights/aiVisibilityService.js';
+import { aiVisibilityQueue, auditQueue, backlinkQueue, competitorQueue, indexQueue, monitorQueue, serpQueue, syncQueue } from './jobQueue.js';
 import { runSync } from './searchConsoleSync.js';
 import { purgeOldTrackingData } from './tracking/trackingService.js';
 
@@ -97,6 +98,9 @@ async function tick() {
 
   // SERP özellikleri / AI Overview: takip edilen kelimeler (varsayılan haftalık, SerpApi kotası korunarak)
   for (const d of await dueDomains(2)) if (!serpQueue.has(d.id)) serpQueue.add(d.id, () => runChecks(d));
+
+  // Yapay zekâ görünürlüğü: takip edilen sorular (varsayılan haftalık, yalnızca anahtarı tanımlı asistanlar)
+  for (const d of await aiDueDomains(2)) if (!aiVisibilityQueue.has(d.id)) aiVisibilityQueue.add(d.id, () => runAiChecks(d));
 
   // Ziyaretçi takibi saklama süresi: günlük
   if (Date.now() - lastTrackingPurge > 24 * 3_600_000) {

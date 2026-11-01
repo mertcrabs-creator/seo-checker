@@ -303,6 +303,15 @@ export const serpTrackSchema = z.object({
   })).min(1).max(50),
 });
 export const serpTrackIdParam = z.object({ trackId: z.string().uuid() });
+export const aiPromptSchema = z.object({
+  items: z.array(z.object({
+    prompt: z.string().trim().min(3, 'Soru girin').max(300),
+    country: alpha3.optional(),
+  })).min(1).max(50),
+});
+export const aiPromptIdParam = z.object({ promptId: z.string().uuid() });
+export const aiBrandSchema = z.object({ terms: z.array(z.string().trim().max(80)).max(10) });
+export const aiCheckSchema = z.object({ force: z.boolean().default(false) });
 export const briefSchema = z.object({
   keyword: z.string().trim().min(2, 'Kelime girin').max(200),
   country: alpha3.optional(),

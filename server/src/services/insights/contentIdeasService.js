@@ -58,6 +58,7 @@ export async function contentIdeas(domain) {
   );
   const pageSigs = pages.map((p) => ({ url: p.url, title: p.title, head: tok(`${p.title || ''} ${p.h1 || ''}`), all: tok(`${p.title || ''} ${p.h1 || ''} ${(p.outline || []).map((h) => h.text).join(' ')}`) }));
   const byKey = new Map(pages.map((p) => [pageKey(p.url), p]));
+  const sigByKey = new Map(pageSigs.map((p) => [pageKey(p.url), p]));
   const coveredBy = (kw, strict) => {
     const t = tok(kw);
     if (!t.size) return null;
@@ -101,7 +102,7 @@ export async function contentIdeas(domain) {
       const potential = Math.max(0, Math.round(q.impressions * TOP3_CTR - q.clicks));
       const page = bestPage.get(q.query) || null;
       // Sıralanan sayfanın title/H1'i sorgunun tüm köklerini içeriyorsa soruya özel sayfa var demektir
-      const sig = page ? pageSigs.find((p) => pageKey(p.url) === pageKey(page)) : null;
+      const sig = page ? sigByKey.get(pageKey(page)) : null;
       const dedicated = Boolean(sig && [...tok(q.query)].every((x) => sig.head.has(x)));
       if (QUESTION_RE.test(q.query) && (pos > 8 || !dedicated)) {
         push({
