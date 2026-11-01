@@ -29,6 +29,21 @@ async function fetchAll(userId, property, body, maxPages = MAX_PAGES) {
 
 const metrics = (r) => [Math.round(r.clicks), Math.round(r.impressions), Number(r.position.toFixed(2))];
 
+/** Adımın süresini loglar; hata olursa mesajın başına adım adını ekler (sync_error'da hangi sorgunun takıldığı görünsün). */
+async function step(label, fn) {
+  const t0 = Date.now();
+  try {
+    const result = await fn();
+    console.log(`[sync] ${label}: ${Date.now() - t0} ms`);
+    return result;
+  } catch (err) {
+    console.error(`[sync] ${label} başarısız (${Date.now() - t0} ms): ${err.message}`);
+    err.message = `${label}: ${err.message}`;
+    err.syncStep = label;
+    throw err;
+  }
+}
+
 const DIMENSION_TABLES = [
   { dim: 'query', table: 'gsc_query_daily', col: 'query' },
   { dim: 'page', table: 'gsc_page_daily', col: 'page' },
@@ -55,7 +70,7 @@ async function syncWindow(domainId, startDate) {
 }
 
 export async function syncDomain(domainId, userId) {
-  const { rows } = await query('SELECT gsc_property FROM domains WHERE id = $1 AND user_id = $2', [domainId, userId]);
+  const { rows } = await step('mülk okuma', () => query('SELECT gsc_property FROM domains WHERE id = $1 AND user_id = $2', [domainId, userId]));
   const property = rows[0]?.gsc_property;
   if (!property) throw new Error('Search Console mülkü seçilmemiş');
 
@@ -74,56 +89,60 @@ export async function syncDomain(domainId, userId) {
   }
   const queryPage = await fetchAll(userId, property, { startDate: qpStart, endDate, dimensions: ['query', 'page'] });
   // Lokasyon bazlı sıralamalar: günlük kelime × ülke (en büyük boyut; 1M satıra kadar)
-  const queryCountry = await fetchAll(userId, property, { ...range, dimensions: ['date', 'query', 'country'] }, 40);
+  const queryCountry = await step('Google kelime×ülke çekme', () =>
+    fetchAll(userId, property, { ...range, dimensions: ['date', 'query', 'country'] }, 40));
 
   // Yenilenen günler + pencereden çıkan eski günler silinir (saklama süresi GSC_SYNC_DAYS)
   const clearDaily = (client, table) =>
     client.query(`DELETE FROM ${table} WHERE domain_id = $1 AND (date < $2 OR date >= $3)`, [domainId, startDate, fetchStart]);
 
   await withTransaction(async (client) => {
-    await clearDaily(client, 'gsc_daily');
-    await bulkInsert(
+    console.log(`[sync] ${property}: ${fetchStart} sonrası yenileniyor, satırlar: günlük ${daily.length}, ` +
+      `${DIMENSION_TABLES.map(({ dim }) => `${dim} ${byDim[dim].length}`).join(', ')}, kelime×sayfa ${queryPage.length}, kelime×ülke ${queryCountry.length}`);
+    await step('gsc_daily silme', () => clearDaily(client, 'gsc_daily'));
+    await step('gsc_daily ekleme', () => bulkInsert(
       client,
       'gsc_daily',
       ['domain_id', 'date', 'clicks', 'impressions', 'position'],
       ['uuid', 'date', 'int', 'int', 'real'],
       daily.map((r) => [domainId, r.keys[0], ...metrics(r)]),
-    );
+    ));
 
     for (const { dim, table, col } of DIMENSION_TABLES) {
-      await clearDaily(client, table);
-      await bulkInsert(
+      await step(`${table} silme`, () => clearDaily(client, table));
+      await step(`${table} ekleme`, () => bulkInsert(
         client,
         table,
         ['domain_id', 'date', col, 'clicks', 'impressions', 'position'],
         ['uuid', 'date', 'text', 'int', 'int', 'real'],
         byDim[dim].map((r) => [domainId, r.keys[0], dim === 'country' ? r.keys[1].toUpperCase() : r.keys[1], ...metrics(r)]),
-      );
+      ));
     }
 
-    await client.query('DELETE FROM gsc_query_page WHERE domain_id = $1', [domainId]);
-    await bulkInsert(
+    await step('gsc_query_page silme', () => client.query('DELETE FROM gsc_query_page WHERE domain_id = $1', [domainId]));
+    await step('gsc_query_page ekleme', () => bulkInsert(
       client,
       'gsc_query_page',
       ['domain_id', 'query', 'page', 'clicks', 'impressions', 'position'],
       ['uuid', 'text', 'text', 'int', 'int', 'real'],
       queryPage.map((r) => [domainId, r.keys[0], r.keys[1], ...metrics(r)]),
-    );
+    ));
 
-    await clearDaily(client, 'gsc_query_country_daily');
-    await bulkInsert(
+    await step('gsc_query_country_daily silme', () => clearDaily(client, 'gsc_query_country_daily'));
+    await step('gsc_query_country_daily ekleme', () => bulkInsert(
       client,
       'gsc_query_country_daily',
       ['domain_id', 'date', 'query', 'country', 'clicks', 'impressions', 'position'],
       ['uuid', 'date', 'text', 'text', 'int', 'int', 'real'],
       queryCountry.map((r) => [domainId, r.keys[0], r.keys[1], r.keys[2].toUpperCase(), ...metrics(r)]),
-    );
+    ));
 
     // Sıralamalar sekmesi için son 28 gün / önceki 28 gün özeti (verideki son güne göre; GSC 2-3 gün gecikmeli).
+    // Artımlı senkronda bellekte yalnızca son günler var: özet 56 günlük pencereyi tutan tablodan çıkarılmalı.
     // Tek geçişte FILTER ile toplanır: aynı işlemde yeni yazılan satırlar için planlayıcı istatistiği olmadığından
     // cur/prev JOIN'i iç içe döngüye düşüp yüz binlerce satırda dakikalarca takılıyordu.
-    await client.query('DELETE FROM gsc_query_country WHERE domain_id = $1', [domainId]);
-    await client.query(
+    await step('gsc_query_country silme', () => client.query('DELETE FROM gsc_query_country WHERE domain_id = $1', [domainId]));
+    await step('gsc_query_country özet', () => client.query(
       `WITH b AS (SELECT max(date) AS e FROM gsc_query_country_daily WHERE domain_id = $1),
        agg AS (
          SELECT query, country,
@@ -142,12 +161,12 @@ export async function syncDomain(domainId, userId) {
        SELECT $1, query, country, clicks, impressions, COALESCE(position, 0), prev_clicks, prev_impressions, prev_position
          FROM agg WHERE in_cur`,
       [domainId],
-    );
+    ));
 
-    await client.query(
+    await step('domains durum güncelleme', () => client.query(
       "UPDATE domains SET sync_status = 'idle', sync_error = NULL, last_synced_at = now() WHERE id = $1",
       [domainId],
-    );
+    ));
   }, { statementTimeoutMs: SYNC_STATEMENT_TIMEOUT_MS });
 }
 
@@ -189,7 +208,10 @@ export async function runSync(domainId, userId) {
     await syncPageMonthly(domainId, userId).catch((err) => console.warn('[sync] aylık sayfa verisi', err.message));
     await afterSync(domainId);
   } catch (err) {
-    await query("UPDATE domains SET sync_status = 'failed', sync_error = $2 WHERE id = $1", [domainId, String(err.message).slice(0, 500)]);
+    // Adım dışında kalan hatalar da etiketlensin; etiketsiz mesaj görülürse sunucuda eski kod çalışıyordur
+    if (!err.syncStep) console.error('[sync] adım dışı hata', err.stack);
+    const message = err.syncStep ? err.message : `adım dışı: ${err.message}`;
+    await query("UPDATE domains SET sync_status = 'failed', sync_error = $2 WHERE id = $1", [domainId, message.slice(0, 500)]);
     throw err;
   }
 }
