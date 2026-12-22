@@ -123,7 +123,7 @@ router.patch('/:id', withDomain, validate({ body: updateDomainSchema }), async (
     // Mülk değiştiyse eski mülkün verisi yeni mülkle karışmasın
     if (gscProperty !== req.domain.gsc_property) {
       for (const table of GSC_TABLES) await client.query(`DELETE FROM ${table} WHERE domain_id = $1`, [req.domain.id]);
-      await client.query('UPDATE domains SET last_synced_at = NULL WHERE id = $1', [req.domain.id]);
+      await client.query('UPDATE domains SET last_synced_at = NULL, sync_attempted_at = NULL WHERE id = $1', [req.domain.id]);
     }
     return rows[0];
   });

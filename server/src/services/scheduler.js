@@ -22,15 +22,26 @@ const lastSsl = new Map();
 let lastTrackingPurge = 0;
 const run = (label, fn) => fn().catch((err) => console.warn(`[scheduler] ${label}`, err.message));
 
-async function tick() {
-  // Search Console: günlük
-  const { rows: sync } = await query(
+/**
+ * Sıra son başarıya değil son denemeye göre döner: hata veren site last_synced_at'i yenilemediği için
+ * hep en başta kalıyor, 5 hatalı site tüm kontenjanı doldurup diğer sitelerin senkronunu durduruyordu.
+ * Hatalı siteler 6 saatte bir yeniden denenir.
+ */
+export async function dueSyncs(limit) {
+  const { rows } = await query(
     `SELECT d.id, d.user_id FROM domains d JOIN google_connections g ON g.user_id = d.user_id
       WHERE d.gsc_property IS NOT NULL AND d.sync_status <> 'running'
         AND (d.last_synced_at IS NULL OR d.last_synced_at < now() - interval '20 hours')
-      ORDER BY d.last_synced_at NULLS FIRST LIMIT 5`,
+        AND (d.sync_attempted_at IS NULL OR d.sync_attempted_at < now() - interval '6 hours')
+      ORDER BY d.sync_attempted_at NULLS FIRST, d.last_synced_at NULLS FIRST LIMIT $1`,
+    [limit],
   );
-  for (const d of sync) {
+  return rows;
+}
+
+async function tick() {
+  // Search Console: günlük
+  for (const d of await dueSyncs(5)) {
     if (syncQueue.has(d.id)) continue;
     await query("UPDATE domains SET sync_status = 'running', sync_error = NULL WHERE id = $1", [d.id]);
     syncQueue.add(d.id, () => runSync(d.id, d.user_id));

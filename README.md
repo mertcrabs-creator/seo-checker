@@ -62,6 +62,17 @@ server/src/db/migrations/     SQL şema
 - Google tokenları AES-256-GCM ile şifreli saklanır; OAuth akışı PKCE + tek kullanımlık state ile.
 - Helmet (API için `default-src 'none'`), gövde limiti 100 KB, `qs` kapalı, production'da hata detayı gizli.
 
+## Testler
+
+Testler tabloları boşaltır; ayrı ve boş bir PostgreSQL veritabanı verin (tanımlı değilse atlanırlar):
+
+```bash
+cd server
+export TEST_DATABASE_URL=postgres://seo:seo_password@localhost:5432/seo_test
+DATABASE_URL=$TEST_DATABASE_URL DIRECT_DATABASE_URL= npm run migrate
+npm test
+```
+
 ## Production notları
 
 - `NODE_ENV=production`, `COOKIE_SECURE=true`, HTTPS arkasında `TRUST_PROXY=1`.
