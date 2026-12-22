@@ -10,6 +10,7 @@ import { contentDecay, decayPageQueries } from '../services/insights/decayServic
 import { linkSuggestions } from '../services/insights/linkSuggestionService.js';
 import * as logs from '../services/insights/logService.js';
 import { schemaReport } from '../services/insights/schemaReportService.js';
+import { googleAiReport } from '../services/insights/googleAiService.js';
 import { geoReport } from '../services/insights/geoService.js';
 import { generateSchema, schemaPlan, setSector } from '../services/insights/schemaGenerator.js';
 import * as rankDrops from '../services/insights/rankDropService.js';
@@ -25,7 +26,7 @@ import {
   annotationIdParam, annotationRangeQuery, annotationSchema, changesQuery, competitorIdParam, competitorSchema, decayPageQuery,
   logIdParam, logLatestQuery, logSummarySchema, logVerifySchema, briefIdParam, briefSchema, competitorChangesQuery, serpTrackIdParam, serpTrackSchema,
   rankDropAnalysisSchema, rankDropIdParam, schemaGenerateSchema, schemaSectorSchema,
-  aiBrandSchema, aiCheckSchema, aiPromptIdParam, aiPromptSchema,
+  googleAiQuery, aiBrandSchema, aiCheckSchema, aiPromptIdParam, aiPromptSchema,
 } from '../validation/schemas.js';
 
 /** /api/domains/:id/insights — alan adı sahipliği üst router'da (loadDomain) doğrulanır. */
@@ -58,6 +59,10 @@ router.get('/decay/queries', heavyJobLimiter, requireGsc, validate({ query: deca
 
 router.get('/ctr', requireGsc, async (req, res) => {
   res.json(await ctrAnomalies(req.domain));
+});
+
+router.get('/google-ai', requireGsc, validate({ query: googleAiQuery }), async (req, res) => {
+  res.json(await googleAiReport(req.domain, req.valid.query));
 });
 
 // ------------------------------------------------------------------ Tarama tabanlı analizler (GSC opsiyonel)

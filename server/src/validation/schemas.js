@@ -274,6 +274,11 @@ export const changesQuery = z.object({
   pageSize: paging.pageSize,
 });
 
+export const googleAiQuery = z.object({
+  days,
+  type: z.enum(['all', 'web', 'webMultimodal', 'discover']).default('all'),
+});
+
 export const decayPageQuery = z.object({
   url: z.string().trim().url().max(2000),
   peakMonth: z.string().regex(/^\d{4}-\d{2}-01$/, 'Geçersiz ay'),

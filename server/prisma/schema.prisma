@@ -96,6 +96,9 @@ model Domain {
   lastSyncedAt      DateTime? @map("last_synced_at") @db.Timestamptz(6)
   /// Son deneme (başarısızlar dahil): zamanlayıcı sırası buna göre döner
   syncAttemptedAt   DateTime? @map("sync_attempted_at") @db.Timestamptz(6)
+  /// Google yapay zekâ performansı (scope = generativeAi): son tam başarılı çekim ve son hata
+  gscAiSyncedAt     DateTime? @map("gsc_ai_synced_at") @db.Timestamptz(6)
+  gscAiError        String?   @map("gsc_ai_error")
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   // Lokasyon bazlı sıralama ayarları: boş dizi = otomatik (site dili / o dilin tüm ülkeleri)
   rankLanguages     String[]  @default([]) @map("rank_languages")
@@ -137,6 +140,7 @@ model Domain {
   pageWatch            PageWatch[]
   pageChanges          PageChange[]
   gscPageMonthly       GscPageMonthly[]
+  gscAiDaily           GscAiDaily[]
   annotations          Annotation[]
   competitors          Competitor[]
   logAnalyses          LogAnalysis[]
@@ -653,6 +657,25 @@ model PageChange {
 }
 
 /// Aylık sayfa performansı (16 aya kadar; içerik erimesi analizi için)
+/// Google'ın yapay zekâ özelliklerindeki performans; bu kapsamda pozisyon ve sorgu kırılımı yok.
+model GscAiDaily {
+  domainId    String   @map("domain_id") @db.Uuid
+  /// total | page | country | device
+  dimension   String
+  /// web | webMultimodal | discover
+  searchType  String   @map("search_type")
+  date        DateTime @db.Date
+  /// Sayfa adresi, ülke veya cihaz kodu; total için boş
+  key         String   @default("")
+  clicks      Int
+  impressions Int
+
+  domain Domain @relation(fields: [domainId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([domainId, dimension, searchType, date, key])
+  @@map("gsc_ai_daily")
+}
+
 model GscPageMonthly {
   domainId    String   @map("domain_id") @db.Uuid
   month       DateTime @db.Date

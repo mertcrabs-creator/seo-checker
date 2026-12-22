@@ -126,6 +126,7 @@ export const insightApi = {
   checkNow: (domainId) => data(http.post(`/domains/${id(domainId)}/insights/changes/check`)),
   decay: (domainId) => data(http.get(`/domains/${id(domainId)}/insights/decay`)),
   decayQueries: (domainId, params) => data(http.get(`/domains/${id(domainId)}/insights/decay/queries`, { params, timeout: 90_000 })),
+  googleAi: (domainId, params) => data(http.get(`/domains/${id(domainId)}/insights/google-ai`, { params })),
   ctr: (domainId) => data(http.get(`/domains/${id(domainId)}/insights/ctr`)),
   clusters: (domainId) => data(http.get(`/domains/${id(domainId)}/insights/clusters`)),
   links: (domainId) => data(http.get(`/domains/${id(domainId)}/insights/links`)),
