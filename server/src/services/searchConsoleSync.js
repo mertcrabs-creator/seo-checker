@@ -2,30 +2,8 @@ import { config } from '../config.js';
 import { bulkInsert } from '../db/bulk.js';
 import { query, withTransaction } from '../db/pool.js';
 import { afterSync } from './alertService.js';
-import { GSC_BASE, googleApi } from './googleService.js';
-
-const ROW_LIMIT = 25_000;
-const MAX_PAGES = 20; // boyut başına en fazla 500k satır
-// Büyük sitelerde kelime × ülke verisi 1M satıra ulaşır; silme/yazma 30 sn varsayılan sınırı aşar
-const SYNC_STATEMENT_TIMEOUT_MS = 15 * 60_000;
-
-const isoDate = (d) => d.toISOString().slice(0, 10);
-const addDays = (d, n) => new Date(d.getTime() + n * 86_400_000);
-
-async function fetchAll(userId, property, body, maxPages = MAX_PAGES) {
-  const url = `${GSC_BASE}/sites/${encodeURIComponent(property)}/searchAnalytics/query`;
-  const rows = [];
-  for (let page = 0; page < maxPages; page++) {
-    const data = await googleApi(userId, url, {
-      method: 'POST',
-      body: { ...body, rowLimit: ROW_LIMIT, startRow: page * ROW_LIMIT, dataState: 'all' },
-    });
-    const batch = data.rows || [];
-    rows.push(...batch);
-    if (batch.length < ROW_LIMIT) break;
-  }
-  return rows;
-}
+import { syncGoogleAi } from './googleAiSync.js';
+import { addDays, fetchAll, isoDate, SYNC_STATEMENT_TIMEOUT_MS } from './gscFetch.js';
 
 const metrics = (r) => [Math.round(r.clicks), Math.round(r.impressions), Number(r.position.toFixed(2))];
 
@@ -207,6 +185,7 @@ export async function runSync(domainId, userId) {
     await syncDomain(domainId, userId);
     // Aylık geçmiş ana senkronu bozmasın (kota/zaman aşımı durumunda bir sonraki senkronda tamamlanır)
     await syncPageMonthly(domainId, userId).catch((err) => console.warn('[sync] aylık sayfa verisi', err.message));
+    await syncGoogleAi(domainId, userId).catch((err) => console.warn('[sync] Google yapay zekâ verisi', err.message));
     await afterSync(domainId);
   } catch (err) {
     // Adım dışında kalan hatalar da etiketlensin; etiketsiz mesaj görülürse sunucuda eski kod çalışıyordur

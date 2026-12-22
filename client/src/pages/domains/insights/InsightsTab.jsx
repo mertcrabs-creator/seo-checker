@@ -1,4 +1,4 @@
-import { ArrowDownRight, Binary, Bot, Boxes, BrainCircuit, FileClock, Lightbulb, Link2, MessagesSquare, MousePointerClick, Sparkles, Swords, TrendingDown } from 'lucide-react';
+import { ArrowDownRight, Binary, Bot, Boxes, BrainCircuit, ChartSpline, FileClock, Lightbulb, Link2, MessagesSquare, MousePointerClick, Sparkles, Swords, TrendingDown } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import ErrorBoundary from '../../../components/ErrorBoundary';
@@ -10,6 +10,7 @@ const VIEWS = [
   { key: 'rankdrops', label: 'Sıralama kayıpları', icon: ArrowDownRight, gsc: true, Comp: lazy(() => import('./RankDropsView')) },
   { key: 'geo', label: 'GEO / AI arama', icon: BrainCircuit, Comp: lazy(() => import('./GeoView')) },
   { key: 'ai', label: 'AI görünürlüğü', icon: MessagesSquare, Comp: lazy(() => import('./AiVisibilityView')) },
+  { key: 'google-ai', label: 'Google AI trafiği', icon: ChartSpline, gsc: true, Comp: lazy(() => import('./GoogleAiView')) },
   { key: 'serp', label: 'SERP & AI Overview', icon: Bot, Comp: lazy(() => import('./SerpView')) },
   { key: 'decay', label: 'İçerik erimesi', icon: TrendingDown, gsc: true, Comp: lazy(() => import('./DecayView')) },
   { key: 'ctr', label: 'CTR anomalisi', icon: MousePointerClick, gsc: true, Comp: lazy(() => import('./CtrView')) },
@@ -39,7 +40,7 @@ export default function InsightsTab({ domain }) {
         ))}
       </div>
       {!domain.gsc_property && (
-        <p className="hint">Sıralama kayıpları, içerik erimesi ve CTR anomalisi Search Console verisi gerektirir; diğer analizler site taramasıyla çalışır.</p>
+        <p className="hint">Sıralama kayıpları, Google AI trafiği, içerik erimesi ve CTR anomalisi Search Console verisi gerektirir; diğer analizler site taramasıyla çalışır.</p>
       )}
       <Suspense fallback={<Skeleton height={320} />}>
         <ErrorBoundary key={active.key}>

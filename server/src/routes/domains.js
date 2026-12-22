@@ -29,7 +29,7 @@ import { accessParams, domainAccess } from '../services/accessService.js';
 const router = Router();
 const MAX_DOMAINS_PER_USER = 200;
 const computing = new Set(); // aynı alan adında eşzamanlı otorite hesaplaması olmasın
-const GSC_TABLES = ['gsc_daily', 'gsc_query_daily', 'gsc_page_daily', 'gsc_country_daily', 'gsc_device_daily', 'gsc_query_page', 'gsc_query_country', 'gsc_query_country_daily', 'gsc_page_monthly'];
+const GSC_TABLES = ['gsc_daily', 'gsc_query_daily', 'gsc_page_daily', 'gsc_country_daily', 'gsc_device_daily', 'gsc_query_page', 'gsc_query_country', 'gsc_query_country_daily', 'gsc_page_monthly', 'gsc_ai_daily'];
 
 /**
  * Erişim kontrolü: hesap sahibi tüm alan adlarını, ekip üyesi yalnızca atananları görür; diğerleri 404 (varlık sızdırılmaz).
@@ -123,7 +123,7 @@ router.patch('/:id', withDomain, validate({ body: updateDomainSchema }), async (
     // Mülk değiştiyse eski mülkün verisi yeni mülkle karışmasın
     if (gscProperty !== req.domain.gsc_property) {
       for (const table of GSC_TABLES) await client.query(`DELETE FROM ${table} WHERE domain_id = $1`, [req.domain.id]);
-      await client.query('UPDATE domains SET last_synced_at = NULL, sync_attempted_at = NULL WHERE id = $1', [req.domain.id]);
+      await client.query('UPDATE domains SET last_synced_at = NULL, sync_attempted_at = NULL, gsc_ai_synced_at = NULL, gsc_ai_error = NULL WHERE id = $1', [req.domain.id]);
     }
     return rows[0];
   });
