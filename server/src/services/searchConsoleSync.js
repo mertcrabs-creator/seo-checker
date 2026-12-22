@@ -203,6 +203,7 @@ export async function syncPageMonthly(domainId, userId) {
 
 export async function runSync(domainId, userId) {
   try {
+    await query('UPDATE domains SET sync_attempted_at = now() WHERE id = $1', [domainId]);
     await syncDomain(domainId, userId);
     // Aylık geçmiş ana senkronu bozmasın (kota/zaman aşımı durumunda bir sonraki senkronda tamamlanır)
     await syncPageMonthly(domainId, userId).catch((err) => console.warn('[sync] aylık sayfa verisi', err.message));

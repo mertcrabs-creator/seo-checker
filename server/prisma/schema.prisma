@@ -94,6 +94,8 @@ model Domain {
   syncStatus        String    @default("idle") @map("sync_status")
   syncError         String?   @map("sync_error")
   lastSyncedAt      DateTime? @map("last_synced_at") @db.Timestamptz(6)
+  /// Son deneme (başarısızlar dahil): zamanlayıcı sırası buna göre döner
+  syncAttemptedAt   DateTime? @map("sync_attempted_at") @db.Timestamptz(6)
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   // Lokasyon bazlı sıralama ayarları: boş dizi = otomatik (site dili / o dilin tüm ülkeleri)
   rankLanguages     String[]  @default([]) @map("rank_languages")
