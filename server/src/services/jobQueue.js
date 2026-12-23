@@ -52,3 +52,4 @@ export const serpQueue = new JobQueue('serp-tracking', 1);
 export const briefQueue = new JobQueue('briefs', 1);
 export const rankDropQueue = new JobQueue('rank-drop', 1);
 export const aiVisibilityQueue = new JobQueue('ai-visibility', 1);
+export const malwareQueue = new JobQueue('malware-scan', 1);

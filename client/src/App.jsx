@@ -14,6 +14,7 @@ const Settings = lazy(() => import('./pages/settings/Settings'));
 const Users = lazy(() => import('./pages/users/Users'));
 const PageAnalyzer = lazy(() => import('./pages/analyze/PageAnalyzer'));
 const DomainReport = lazy(() => import('./pages/report/DomainReport'));
+const MonthlyReport = lazy(() => import('./pages/report/MonthlyReport'));
 
 const Loader = () => (
   <div className="center-screen">
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="/register" element={<GuestOnly><Register /></GuestOnly>} />
         {/* Rapor menüsüz tam sayfa (yazdırma için) */}
         <Route path="/domains/:id/report" element={<Protected><ErrorBoundary><DomainReport /></ErrorBoundary></Protected>} />
+        <Route path="/domains/:id/report/monthly" element={<Protected><ErrorBoundary><MonthlyReport /></ErrorBoundary></Protected>} />
         <Route element={<Protected><AppLayout /></Protected>}>
           <Route path="/domains" element={<Domains />} />
           <Route path="/domains/:id/:tab?" element={<DomainDetail />} />

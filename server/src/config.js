@@ -67,6 +67,12 @@ const schema = z.object({
   TRACKING_PUBLIC_URL: z.union([z.string().url(), z.literal('')]).optional().default(''),
   TRACKING_RETENTION_DAYS: z.coerce.number().int().min(7).max(800).default(90),
   TRACKING_PAGEVIEW_DAYS: z.coerce.number().int().min(1).max(400).default(30),
+  // Virüs / zararlı yazılım taraması: dış itibar kaynakları opsiyoneldir, içerik taraması anahtarsız çalışır
+  SAFE_BROWSING_API_KEY: z.string().optional().default(''),
+  VIRUSTOTAL_API_KEY: z.string().optional().default(''),
+  MALWARE_SCAN_MAX_PAGES: z.coerce.number().int().min(1).max(5000).default(200),
+  // 0 = otomatik tarama kapalı (yalnızca elle)
+  MALWARE_SCAN_INTERVAL_DAYS: z.coerce.number().int().min(0).max(90).default(7),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -143,6 +149,13 @@ export const config = Object.freeze({
     gemini: { key: env.GEMINI_API_KEY, model: env.AI_GEMINI_MODEL },
     promptLimit: env.AI_PROMPT_LIMIT,
     intervalDays: env.AI_TRACK_INTERVAL_DAYS,
+  },
+  security: {
+    // Safe Browsing anahtarı yoksa aynı Google Cloud projesindeki PageSpeed anahtarı denenir (API'nin o projede etkin olması gerekir)
+    safeBrowsingKey: env.SAFE_BROWSING_API_KEY || env.PAGESPEED_API_KEY,
+    virusTotalKey: env.VIRUSTOTAL_API_KEY,
+    maxPages: env.MALWARE_SCAN_MAX_PAGES,
+    intervalDays: env.MALWARE_SCAN_INTERVAL_DAYS,
   },
   tracking: {
     publicUrl: (env.TRACKING_PUBLIC_URL || env.CLIENT_ORIGIN.split(',')[0]).trim().replace(/\/$/, ''),

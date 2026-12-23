@@ -28,8 +28,8 @@ model User {
   /// Kullanıcıyı açan admin (ekip üyesi). Boş = kendi hesabının sahibi
   createdBy           String?   @map("created_by") @db.Uuid
 
-  creator          User?          @relation("UserCreator", fields: [createdBy], references: [id], onDelete: SetNull, onUpdate: NoAction)
-  createdUsers     User[]         @relation("UserCreator")
+  creator          User?             @relation("UserCreator", fields: [createdBy], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  createdUsers     User[]            @relation("UserCreator")
   memberships      DomainMember[]
   refreshTokens    RefreshToken[]
   googleConnection GoogleConnection?
@@ -114,7 +114,7 @@ model Domain {
   /// Yapay zekâ yanıtlarında markanın aranacağı adlar (boş = alan adından türetilir)
   aiBrandTerms      String[]  @default([]) @map("ai_brand_terms")
 
-  user                User                   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user                 User                   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   rankSnapshots        RankSnapshot[]
   rankChecks           RankCheck[]
   gscDaily             GscDaily[]
@@ -146,8 +146,11 @@ model Domain {
   contentBriefs        ContentBrief[]
   rankDropAnalyses     RankDropAnalysis[]
   members              DomainMember[]
+  reportScreenshots    ReportScreenshot[]
   trackingSite         TrackingSite?
   trackingSessions     TrackingSession[]
+  malwareScans         MalwareScan[]
+  malwareFindings      MalwareFinding[]
 
   @@unique([userId, hostname])
   @@map("domains")
@@ -425,40 +428,40 @@ model Audit {
 }
 
 model AuditPage {
-  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  auditId         String   @map("audit_id") @db.Uuid
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  auditId         String    @map("audit_id") @db.Uuid
   url             String
-  statusCode      Int?     @map("status_code")
-  loadMs          Int?     @map("load_ms")
+  statusCode      Int?      @map("status_code")
+  loadMs          Int?      @map("load_ms")
   bytes           Int?
   title           String?
-  metaDescription String?  @map("meta_description")
+  metaDescription String?   @map("meta_description")
   h1              String?
-  wordCount       Int?     @map("word_count")
-  depth           Int      @default(0)
-  issueCount      Int      @default(0) @map("issue_count")
+  wordCount       Int?      @map("word_count")
+  depth           Int       @default(0)
+  issueCount      Int       @default(0) @map("issue_count")
   // Search Console gerektirmeyen site içi analiz alanları
   canonical       String?
-  noindex         Boolean  @default(false)
+  noindex         Boolean   @default(false)
   lang            String?
-  h2Count         Int?     @map("h2_count")
-  internalLinks   Int?     @map("internal_links")
-  externalLinks   Int?     @map("external_links")
-  inlinks         Int      @default(0)
+  h2Count         Int?      @map("h2_count")
+  internalLinks   Int?      @map("internal_links")
+  externalLinks   Int?      @map("external_links")
+  inlinks         Int       @default(0)
   images          Int?
-  imagesNoAlt     Int?     @map("images_no_alt")
-  schemaTypes     String[] @default([]) @map("schema_types")
-  inSitemap       Boolean  @default(false) @map("in_sitemap")
-  onpageScore     Int?     @map("onpage_score")
-  primaryKeyword  String?  @map("primary_keyword")
+  imagesNoAlt     Int?      @map("images_no_alt")
+  schemaTypes     String[]  @default([]) @map("schema_types")
+  inSitemap       Boolean   @default(false) @map("in_sitemap")
+  onpageScore     Int?      @map("onpage_score")
+  primaryKeyword  String?   @map("primary_keyword")
   /// JSON-LD doğrulaması: [{ type, errors[], warnings[] }] + içerikten çıkarılan şema ipuçları
-  schemaReport    Json?    @map("schema_report") @db.JsonB
+  schemaReport    Json?     @map("schema_report") @db.JsonB
   /// H2/H3 başlık yapısı (içerik brief'i ve rakip karşılaştırması için)
-  outline         Json?    @db.JsonB
+  outline         Json?     @db.JsonB
   publishedAt     DateTime? @map("published_at") @db.Date
   modifiedAt      DateTime? @map("modified_at") @db.Date
   /// GEO (yapay zekâ aramaları) sinyalleri: soru başlıkları, kısa yanıtlar, liste/tablo, veri, kaynak, yazar
-  geo             Json?    @db.JsonB
+  geo             Json?     @db.JsonB
 
   audit Audit @relation(fields: [auditId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -663,6 +666,23 @@ model GscPageMonthly {
   @@map("gsc_page_monthly")
 }
 
+/// Aylık rapordaki sayfa ekran görüntüleri (PageSpeed/Lighthouse final-screenshot, data URI)
+model ReportScreenshot {
+  domainId   String    @map("domain_id") @db.Uuid
+  url        String
+  /// queued | running | completed | failed
+  status     String    @default("queued")
+  image      String?
+  error      String?
+  capturedAt DateTime? @map("captured_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  domain Domain @relation(fields: [domainId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([domainId, url])
+  @@map("report_screenshots")
+}
+
 /// Grafik notları (yayın, kampanya, site değişikliği...)
 model Annotation {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -691,7 +711,7 @@ model Competitor {
   createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   finishedAt   DateTime? @map("finished_at") @db.Timestamptz(6)
 
-  domain   Domain              @relation(fields: [domainId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  domain      Domain                 @relation(fields: [domainId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   pages       CompetitorPage[]
   keywords    CompetitorKeyword[]
   sitemapUrls CompetitorSitemapUrl[]
@@ -702,23 +722,23 @@ model Competitor {
 }
 
 model CompetitorPage {
-  competitorId    String   @map("competitor_id") @db.Uuid
+  competitorId    String    @map("competitor_id") @db.Uuid
   url             String
-  statusCode      Int?     @map("status_code")
+  statusCode      Int?      @map("status_code")
   title           String?
   h1              String?
-  metaDescription String?  @map("meta_description")
-  wordCount       Int?     @map("word_count")
-  primaryKeyword  String?  @map("primary_keyword")
-  schemaTypes     String[] @default([]) @map("schema_types")
-  onpageScore     Int?     @map("onpage_score")
-  depth           Int      @default(0)
-  inlinks         Int      @default(0)
+  metaDescription String?   @map("meta_description")
+  wordCount       Int?      @map("word_count")
+  primaryKeyword  String?   @map("primary_keyword")
+  schemaTypes     String[]  @default([]) @map("schema_types")
+  onpageScore     Int?      @map("onpage_score")
+  depth           Int       @default(0)
+  inlinks         Int       @default(0)
   lang            String?
-  outline         Json?    @db.JsonB
+  outline         Json?     @db.JsonB
   publishedAt     DateTime? @map("published_at") @db.Date
   modifiedAt      DateTime? @map("modified_at") @db.Date
-  schemaReport    Json?    @map("schema_report") @db.JsonB
+  schemaReport    Json?     @map("schema_report") @db.JsonB
 
   competitor Competitor @relation(fields: [competitorId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -1039,4 +1059,63 @@ model TrackingConversion {
   @@index([domainId, createdAt], map: "tracking_conversions_domain_created_idx")
   @@index([sessionId], map: "tracking_conversions_session_idx")
   @@map("tracking_conversions")
+}
+
+// ---------------------------------------------------------------- Virüs / zararlı yazılım taraması
+// CHECK kısıtları (status, verdict, score, severity) migration SQL'inde tanımlı.
+model MalwareScan {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  domainId       String    @map("domain_id") @db.Uuid
+  /// queued | running | completed | failed
+  status         String    @default("queued")
+  /// manual | scheduled
+  trigger        String    @default("manual")
+  /// Çalışırken o anki adım: pages | scripts | cloaking | files | reputation
+  phase          String?
+  /// clean | at_risk | infected
+  verdict        String?
+  score          Int?
+  pagesScanned   Int       @default(0) @map("pages_scanned")
+  pagesTotal     Int       @default(0) @map("pages_total")
+  scriptsScanned Int       @default(0) @map("scripts_scanned")
+  /// Önem derecesi ve kategori bazında bulgu sayıları
+  summary        Json      @default("{}") @db.JsonB
+  /// Safe Browsing, VirusTotal, DNS kara listeleri sonuçları
+  reputation     Json      @default("[]") @db.JsonB
+  /// Harici script sunucuları envanteri
+  thirdParty     Json      @default("[]") @map("third_party") @db.JsonB
+  error          String?
+  startedAt      DateTime? @map("started_at") @db.Timestamptz(6)
+  finishedAt     DateTime? @map("finished_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  domain   Domain           @relation(fields: [domainId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  findings MalwareFinding[]
+
+  @@index([domainId, createdAt(sort: Desc)], map: "malware_scans_domain_idx")
+  @@map("malware_scans")
+}
+
+model MalwareFinding {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scanId      String   @map("scan_id") @db.Uuid
+  domainId    String   @map("domain_id") @db.Uuid
+  /// malwareRules.js içindeki kural kodu
+  code        String
+  category    String
+  severity    String
+  /// İlk görüldüğü adres
+  url         String?
+  evidence    String?
+  /// Aynı bulgunun görüldüğü sayfa sayısı
+  occurrences Int      @default(1)
+  sampleUrls  Json     @default("[]") @map("sample_urls") @db.JsonB
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  scan   MalwareScan @relation(fields: [scanId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  domain Domain      @relation(fields: [domainId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([scanId, severity], map: "malware_findings_scan_idx")
+  @@index([domainId], map: "malware_findings_domain_idx")
+  @@map("malware_findings")
 }

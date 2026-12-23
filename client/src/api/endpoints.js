@@ -114,6 +114,12 @@ export const adminApi = {
   removeUser: (userId) => data(http.delete(`/admin/users/${id(userId)}`)),
 };
 
+export const reportApi = {
+  monthly: (domainId, params) => data(http.get(`/domains/${id(domainId)}/reports/monthly`, { params, timeout: 90_000 })),
+  captureScreenshots: (domainId, body) => data(http.post(`/domains/${id(domainId)}/reports/monthly/screenshots`, body, { timeout: 90_000 })),
+  screenshotStatus: (domainId) => data(http.get(`/domains/${id(domainId)}/reports/monthly/screenshots/status`)),
+};
+
 export const insightApi = {
   changes: (domainId, params) => data(http.get(`/domains/${id(domainId)}/insights/changes`, { params })),
   watch: (domainId) => data(http.get(`/domains/${id(domainId)}/insights/changes/watch`)),

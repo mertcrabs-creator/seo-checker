@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Activity, ArrowLeft, Award, ExternalLink, FileText, Gauge, History, KeyRound, LayoutDashboard, Lightbulb, FileCheck2, FileBarChart, Link2, MapPin, Microscope, Radar, RefreshCw, Settings2, Trash2, Trophy,
+  Activity, ArrowLeft, Award, CalendarRange, ExternalLink, FileText, Gauge, History, KeyRound, LayoutDashboard, Lightbulb, FileCheck2, FileBarChart, Link2, MapPin, Microscope, Radar, RefreshCw, Settings2, Trash2, Trophy,
 } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -152,6 +152,11 @@ export default function DomainDetail() {
           <Link to={`/domains/${id}/report`} target="_blank" className="btn btn-secondary btn-sm" title="Yazdırılabilir müşteri raporu">
             <FileBarChart size={15} /> Rapor
           </Link>
+          {domain.gsc_property && (
+            <Link to={`/domains/${id}/report/monthly`} target="_blank" className="btn btn-secondary btn-sm" title="Aylık detaylı performans ve aksiyon raporu">
+              <CalendarRange size={15} /> Aylık rapor
+            </Link>
+          )}
           <button className="btn btn-secondary btn-sm btn-icon" onClick={() => setModal('settings')} aria-label="Alan adı ayarları" title="Ayarlar">
             <Settings2 size={16} />
           </button>

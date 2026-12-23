@@ -17,6 +17,7 @@ import * as insight from '../services/rankings/keywordInsightService.js';
 import backlinkRoutes from './backlinks.js';
 import insightRoutes from './insights.js';
 import rankingRoutes from './rankings.js';
+import reportRoutes from './reports.js';
 import trackingRoutes from './tracking.js';
 import { badRequest, conflict, notFound } from '../utils/httpError.js';
 import {
@@ -342,6 +343,7 @@ router.use('/:id/rankings', withDomain, rankingRoutes);
 router.use('/:id/backlinks', withDomain, backlinkRoutes);
 router.use('/:id/insights', withDomain, insightRoutes);
 router.use('/:id/tracking', withDomain, trackingRoutes);
+router.use('/:id/reports', withDomain, reportRoutes);
 
 // ------------------------------------------------------------------ PageSpeed
 router.post('/:id/pagespeed', heavyJobLimiter, withDomain, validate({ body: pagespeedSchema }), async (req, res) => {

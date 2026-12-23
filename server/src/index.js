@@ -21,6 +21,7 @@ async function recoverInterruptedJobs() {
   await query("UPDATE domains SET index_status = 'failed', index_error = 'Sunucu yeniden başlatıldı' WHERE index_status = 'running'");
   await query("UPDATE competitors SET status = 'failed', error = 'Sunucu yeniden başlatıldı' WHERE status IN ('queued', 'running')");
   await query("UPDATE content_briefs SET status = 'failed', error = 'Sunucu yeniden başlatıldı' WHERE status IN ('queued', 'running')");
+  await query("UPDATE malware_scans SET status = 'failed', phase = NULL, error = 'Sunucu yeniden başlatıldı', finished_at = now() WHERE status IN ('queued', 'running')");
 }
 await recoverInterruptedJobs().catch((err) => {
   console.error('[startup] veritabanına ulaşılamadı, 30 sn sonra tekrar denenecek:', err.message);

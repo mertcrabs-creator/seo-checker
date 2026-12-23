@@ -12,6 +12,7 @@ import { dueDomains as aiDueDomains, runChecks as runAiChecks } from './insights
 import { aiVisibilityQueue, auditQueue, backlinkQueue, competitorQueue, indexQueue, monitorQueue, serpQueue, syncQueue } from './jobQueue.js';
 import { runSync } from './searchConsoleSync.js';
 import { purgeOldTrackingData } from './tracking/trackingService.js';
+import { dueDomains as malwareDueDomains, startScan as startMalwareScan } from './security/malwareService.js';
 
 /**
  * Otomatik izleme: her 15 dakikada vadesi gelen işleri mevcut kuyruklara ekler (her turda sınırlı sayıda,
@@ -101,6 +102,9 @@ async function tick() {
 
   // Yapay zekâ görünürlüğü: takip edilen sorular (varsayılan haftalık, yalnızca anahtarı tanımlı asistanlar)
   for (const d of await aiDueDomains(2)) if (!aiVisibilityQueue.has(d.id)) aiVisibilityQueue.add(d.id, () => runAiChecks(d));
+
+  // Virüs / zararlı yazılım taraması: varsayılan haftalık (MALWARE_SCAN_INTERVAL_DAYS=0 ise kapalı), her turda en fazla 1
+  for (const d of await malwareDueDomains(1)) await run('malware', () => startMalwareScan(d, 'scheduled'));
 
   // Ziyaretçi takibi saklama süresi: günlük
   if (Date.now() - lastTrackingPurge > 24 * 3_600_000) {

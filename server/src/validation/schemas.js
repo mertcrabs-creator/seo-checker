@@ -445,3 +445,13 @@ export const collectPayload = z.object({
   l: z.string().max(35).optional(),
   wd: z.boolean().optional(),
 });
+
+// ------------------------------------------------------------------ Virüs / zararlı yazılım taraması
+export const securityFindingsQuery = z.object({
+  scanId: z.string().uuid().optional(),
+  severity: z.enum(['critical', 'warning', 'notice']).optional(),
+  category: z.enum(['malicious_code', 'seo_spam', 'redirect', 'third_party', 'exposure', 'reputation']).optional(),
+  search: paging.search,
+  page: paging.page,
+  pageSize: z.coerce.number().int().min(5).max(100).default(25),
+});

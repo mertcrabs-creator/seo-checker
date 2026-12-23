@@ -103,12 +103,22 @@ async function getAccessToken(userId) {
   );
   const conn = rows[0];
   if (!conn) throw new HttpError(412, 'Önce Google Search Console hesabınızı bağlayın', 'GOOGLE_NOT_CONNECTED');
-  if (new Date(conn.token_expires_at).getTime() - Date.now() > 60_000) return decrypt(conn.access_token_enc);
+  let accessTokenDec;
+  try { accessTokenDec = decrypt(conn.access_token_enc); } catch {
+    await query('DELETE FROM google_connections WHERE user_id = $1', [userId]);
+    throw new HttpError(412, 'Google token şifresi çözülemedi, lütfen yeniden bağlanın', 'GOOGLE_NOT_CONNECTED');
+  }
+  if (new Date(conn.token_expires_at).getTime() - Date.now() > 60_000) return accessTokenDec;
 
+  let refreshTokenDec;
+  try { refreshTokenDec = decrypt(conn.refresh_token_enc); } catch {
+    await query('DELETE FROM google_connections WHERE user_id = $1', [userId]);
+    throw new HttpError(412, 'Google token şifresi çözülemedi, lütfen yeniden bağlanın', 'GOOGLE_NOT_CONNECTED');
+  }
   const res = await postForm(TOKEN_URL, {
     client_id: config.google.clientId,
     client_secret: config.google.clientSecret,
-    refresh_token: decrypt(conn.refresh_token_enc),
+    refresh_token: refreshTokenDec,
     grant_type: 'refresh_token',
   });
   if (!res.ok) {
@@ -135,7 +145,7 @@ export async function googleApi(userId, url, { method = 'GET', body } = {}) {
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(60_000),
     });
-    if (res.ok) return res.json();
+    if (res.ok) return res.json().catch(() => { throw new HttpError(502, 'Google API geçersiz yanıt döndürdü', 'GOOGLE_ERROR'); });
     if ((res.status === 429 || res.status >= 500) && attempt < 2) {
       await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
       continue;
