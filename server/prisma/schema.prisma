@@ -1144,3 +1144,15 @@ model MalwareFinding {
   @@index([domainId], map: "malware_findings_domain_idx")
   @@map("malware_findings")
 }
+
+
+/// Panelden girilen dış servis anahtarları (kurulum geneli, yalnızca admin yönetir)
+model ApiKey {
+  /// apiKeyService.js içindeki sağlayıcı kodu
+  provider  String   @id
+  /// AES-256-GCM ile şifreli JSON (anahtar, kullanıcı adı, sohbet kimliği vb.)
+  valuesEnc String   @map("values_enc")
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("api_keys")
+}

@@ -1,4 +1,5 @@
 import { config } from '../../config.js';
+import { hasApiKey } from '../apiKeyService.js';
 import { query } from '../../db/pool.js';
 import { badRequest, conflict, notFound } from '../../utils/httpError.js';
 import { safeFetch } from '../../utils/safeFetch.js';
@@ -377,7 +378,7 @@ async function buildBrief(domain, { keyword, country, urls }) {
 
   // 1) Google ilk 10 (SerpApi) veya rakip sayfaları
   let serp = null;
-  if (config.serpapi.enabled) {
+  if (hasApiKey('serpapi')) {
     try {
       const { searchesLeft } = await account();
       if (searchesLeft === null || searchesLeft > config.serpapi.quotaReserve) {
@@ -391,7 +392,7 @@ async function buildBrief(domain, { keyword, country, urls }) {
     } catch (err) {
       notes.push(`Google sonuçları alınamadı (${err.message}); rakip sayfaları kullanıldı.`);
     }
-  } else notes.push('SERPAPI_KEY tanımlı değil: Google ilk 10 yerine eklediğiniz rakiplerin sayfaları ve verdiğiniz URL’ler analiz edildi.');
+  } else notes.push('SerpApi anahtarı girilmemiş: Google ilk 10 yerine eklediğiniz rakiplerin sayfaları ve verdiğiniz URL’ler analiz edildi.');
 
   const gsc = await relatedQueries(domain, keyword, tok);
   const manual = urls.map((u) => normalizeUrl(u)).filter(Boolean);

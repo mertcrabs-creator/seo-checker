@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import { config } from '../../config.js';
+import { hasApiKey } from '../apiKeyService.js';
 import { bulkInsert } from '../../db/bulk.js';
 import { query, withTransaction } from '../../db/pool.js';
 import { safeFetch } from '../../utils/safeFetch.js';
@@ -85,7 +86,7 @@ async function resolveTargets(domain) {
 }
 
 export async function getConfig(domain) {
-  if (!config.dataforseo.enabled) return { enabled: false };
+  if (!hasApiKey('dataforseo')) return { enabled: false };
   const { locations, detected, languages, candidates, targets } = await resolveTargets(domain);
   const langNames = new Map();
   for (const l of locations) for (const lang of l.languages) if (!langNames.has(lang.code)) langNames.set(lang.code, lang.name);

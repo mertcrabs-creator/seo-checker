@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { config } from '../config.js';
 import { requireAuth } from '../middleware/auth.js';
+import { hasApiKey } from '../services/apiKeyService.js';
 import * as google from '../services/googleService.js';
 import * as serpapi from '../services/rankings/serpapi.js';
 import { forbidden } from '../utils/httpError.js';
@@ -48,7 +49,7 @@ router.get('/google/sites', async (req, res) => res.json({ sites: await google.l
 
 /** Canlı doğrulama sağlayıcısı durumu ve kalan arama hakkı (hak harcamaz). */
 router.get('/serpapi', async (_req, res) => {
-  if (!config.serpapi.enabled) return res.json({ enabled: false });
+  if (!hasApiKey('serpapi')) return res.json({ enabled: false });
   try {
     res.json({ enabled: true, ...(await serpapi.account()) });
   } catch (err) {

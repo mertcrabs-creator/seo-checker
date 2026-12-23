@@ -1,4 +1,4 @@
-import { config } from '../../config.js';
+import { googleApiKey } from '../apiKeyService.js';
 import { query } from '../../db/pool.js';
 
 /**
@@ -40,7 +40,7 @@ function parse(record) {
 }
 
 async function fetchRecord(origin, formFactor) {
-  const res = await fetch(`${API}?key=${encodeURIComponent(config.cruxKey)}`, {
+  const res = await fetch(`${API}?key=${encodeURIComponent(googleApiKey('crux'))}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ origin, formFactor, metrics: Object.values(CRUX_METRICS) }),
@@ -97,7 +97,7 @@ function summarize(series) {
 
 /** Alan adı için mobil + masaüstü geçmiş, özet ve aynı dönemlerin Search Console tıklamaları. */
 export async function domainCrux(domain) {
-  if (!config.cruxKey) return { disabled: true };
+  if (!googleApiKey('crux')) return { disabled: true };
   const { rows: [a] } = await query(
     `SELECT site_info->>'finalUrl' AS final FROM audits WHERE domain_id = $1 AND status = 'completed' ORDER BY created_at DESC LIMIT 1`,
     [domain.id],
@@ -125,7 +125,7 @@ export async function domainCrux(domain) {
 
 /** Birden çok köken için son mobil değerler (rakip karşılaştırması). */
 export async function latestForOrigins(origins) {
-  if (!config.cruxKey) return null;
+  if (!googleApiKey('crux')) return null;
   const out = {};
   for (const o of origins) {
     try {

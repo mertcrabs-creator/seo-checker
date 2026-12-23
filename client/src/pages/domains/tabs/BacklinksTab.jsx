@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Globe, Link2, Link2Off, Plus, RefreshCw, Search, ShieldAlert, Trash2, Upload } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { errorMessage } from '../../../api/client';
 import { backlinkApi } from '../../../api/endpoints';
 import { DataTable, Pagination } from '../../../components/ui/DataTable';
@@ -380,7 +381,7 @@ export default function BacklinksTab({ domain }) {
       {!s.bingEnabled && (
         <Alert type="info">
           Otomatik keşif için ücretsiz Bing Webmaster Tools API anahtarı ekleyin: bing.com/webmasters → siteyi ekleyin (Search Console’dan tek tıkla içe aktarılabilir)
-          → <strong>Ayarlar → API Erişimi</strong> → anahtarı sunucudaki <code>.env</code> dosyasına <code>BING_WEBMASTER_API_KEY</code> olarak yazın.
+          → <strong>Ayarlar → API Erişimi</strong> → anahtarı bu panelde yönetici hesabıyla <Link to="/settings">Ayarlar</Link> sayfasından girin.
         </Alert>
       )}
       {s.error && <Alert type={s.status === 'failed' ? 'error' : 'warning'}>{s.error}</Alert>}

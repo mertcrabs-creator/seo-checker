@@ -1,5 +1,5 @@
 import { Resolver } from 'node:dns/promises';
-import { config } from '../../config.js';
+import { apiKey, googleApiKey } from '../apiKeyService.js';
 
 /**
  * Dış itibar kaynakları. Her kontrol { source, status, ... } döner:
@@ -18,7 +18,7 @@ export const SB_LABELS = {
 
 /** @returns {Promise<{source:'safe_browsing', status:string, checked:number, matches:{url:string,threat:string}[], error?:string}>} */
 export async function safeBrowsing(urls) {
-  const key = config.security.safeBrowsingKey;
+  const key = googleApiKey('safebrowsing');
   if (!key) return { source: 'safe_browsing', status: 'disabled', checked: 0, matches: [] };
   const list = [...new Set(urls)].slice(0, 2000);
   const matches = [];
@@ -53,7 +53,7 @@ export async function safeBrowsing(urls) {
 // ------------------------------------------------------------------ VirusTotal (ücretsiz plan: dakikada 4, günde 500 istek)
 /** @returns {Promise<{source:'virustotal', status:string, stats?:object, engines?:{engine:string,category:string,result:string}[], reputation?:number, analyzedAt?:string, error?:string}>} */
 export async function virusTotal(domain) {
-  const key = config.security.virusTotalKey;
+  const key = apiKey('virustotal');
   if (!key) return { source: 'virustotal', status: 'disabled' };
   try {
     const res = await fetch(`https://www.virustotal.com/api/v3/domains/${encodeURIComponent(domain)}`, {

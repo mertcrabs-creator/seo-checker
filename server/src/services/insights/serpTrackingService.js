@@ -1,4 +1,5 @@
 import { config } from '../../config.js';
+import { hasApiKey } from '../apiKeyService.js';
 import { query } from '../../db/pool.js';
 import { badRequest, notFound } from '../../utils/httpError.js';
 import { slugify } from '../audit/keywordExtractor.js';
@@ -37,7 +38,7 @@ async function budget() {
 
 /** Vadesi gelen kelimeleri kontrol eder (zamanlayıcı veya "şimdi kontrol et"). */
 export async function runChecks(domain, { force = false } = {}) {
-  if (!config.serpapi.enabled) return { checked: 0 };
+  if (!hasApiKey('serpapi')) return { checked: 0 };
   const { rows } = await query(
     `SELECT id, keyword, country, device FROM serp_tracked_keywords
       WHERE domain_id = $1 AND ($2::boolean OR last_checked_at IS NULL OR last_checked_at < now() - make_interval(days => $3::int))
@@ -171,7 +172,7 @@ export async function serpOverview(domain) {
   for (const r of checked) for (const q of r.questions) if (!questions.has(q.toLowerCase())) questions.set(q.toLowerCase(), { question: q, keyword: r.keyword });
 
   let quota = null;
-  if (config.serpapi.enabled) {
+  if (hasApiKey('serpapi')) {
     try {
       quota = (await account()).searchesLeft;
     } catch {
@@ -180,7 +181,7 @@ export async function serpOverview(domain) {
   }
   const per = (f) => checked.filter(f).length;
   return {
-    enabled: config.serpapi.enabled,
+    enabled: hasApiKey('serpapi'),
     limit: config.serpapi.trackLimit,
     intervalDays: config.serpapi.trackIntervalDays,
     quota,
@@ -215,7 +216,7 @@ export async function featuresByKeyword(domainId) {
 
 /** Zamanlayıcı: SerpApi tanımlıysa vadesi gelen kelimesi olan alan adlarını sırayla kontrol eder. */
 export async function dueDomains(limit = 3) {
-  if (!config.serpapi.enabled) return [];
+  if (!hasApiKey('serpapi')) return [];
   const { rows } = await query(
     `SELECT DISTINCT d.* FROM domains d JOIN serp_tracked_keywords t ON t.domain_id = d.id
       WHERE t.last_checked_at IS NULL OR t.last_checked_at < now() - make_interval(days => $1::int)

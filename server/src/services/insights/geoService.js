@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import { config } from '../../config.js';
+import { hasApiKey } from '../apiKeyService.js';
 import { query } from '../../db/pool.js';
 import { safeFetch } from '../../utils/safeFetch.js';
 import { isAllowed, parseRobots } from '../audit/robots.js';
@@ -482,9 +482,9 @@ export async function geoReport(domain) {
       keywords: aio.notCited.slice(0, 30),
     });
   } else if (!aio.tracked) {
-    add({ id: 'aio_tracking', priority: 'low', category: 'visibility', title: 'AI Overview takibi yapılmıyor', detail: 'Hangi kelimelerde AI Overview çıktığını ve kimlerin kaynak gösterildiğini görmek için SERP takibine kelime ekleyin.', steps: ['Derin analiz → SERP & AI Overview sekmesinden önemli kelimeleri takibe alın (SERPAPI_KEY gerekir).'], link: 'serp' });
+    add({ id: 'aio_tracking', priority: 'low', category: 'visibility', title: 'AI Overview takibi yapılmıyor', detail: 'Hangi kelimelerde AI Overview çıktığını ve kimlerin kaynak gösterildiğini görmek için SERP takibine kelime ekleyin.', steps: ['Derin analiz → SERP & AI Overview sekmesinden önemli kelimeleri takibe alın (Ayarlar’da SerpApi anahtarı gerekir).'], link: 'serp' });
   }
-  if (!config.bing.enabled) {
+  if (!hasApiKey('bing')) {
     add({ id: 'bing', priority: 'low', category: 'visibility', title: 'Bing’de görünürlüğü doğrulayın', detail: 'ChatGPT arama ve Copilot büyük ölçüde Bing dizinini kullanır. Bing’de indekslenmeyen sayfalar bu yanıtlarda çıkamaz.', steps: ['Siteyi Bing Webmaster Tools’a ekleyin (Search Console’dan içe aktarılabilir).', 'IndexNow ile yeni/güncellenen sayfaları anında bildirin (çoğu CMS eklentisi destekler).'] });
   }
 

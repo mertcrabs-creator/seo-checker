@@ -1,4 +1,5 @@
 import { config } from '../../config.js';
+import { apiKey, hasApiKey } from '../apiKeyService.js';
 import { HttpError } from '../../utils/httpError.js';
 
 /**
@@ -10,9 +11,9 @@ const API = 'https://serpapi.com';
 const providerError = (msg) => new HttpError(502, `SerpApi: ${String(msg).slice(0, 300)}`, 'PROVIDER_ERROR');
 
 async function get(path, params) {
-  if (!config.serpapi.enabled) throw new HttpError(400, 'Canlı doğrulama için SERPAPI_KEY tanımlanmalı', 'SERPAPI_DISABLED');
+  if (!hasApiKey('serpapi')) throw new HttpError(400, 'Canlı doğrulama için Ayarlar bölümünden SerpApi anahtarı girilmeli', 'SERPAPI_DISABLED');
   const url = new URL(path, API);
-  url.search = new URLSearchParams({ ...params, api_key: config.serpapi.key }).toString();
+  url.search = new URLSearchParams({ ...params, api_key: apiKey('serpapi') }).toString();
   let res;
   try {
     res = await fetch(url, { signal: AbortSignal.timeout(60_000) });

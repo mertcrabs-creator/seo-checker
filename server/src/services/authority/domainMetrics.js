@@ -1,4 +1,4 @@
-import { config } from '../../config.js';
+import { apiKey, hasApiKey } from '../apiKeyService.js';
 import { query } from '../../db/pool.js';
 
 /**
@@ -21,10 +21,10 @@ async function fetchJson(url, opts = {}) {
 
 async function openPageRank(domains) {
   const out = new Map();
-  if (!config.openPageRankKey) return out;
+  if (!hasApiKey('openpagerank')) return out;
   for (let i = 0; i < domains.length; i += 100) {
     const qs = domains.slice(i, i + 100).map((d) => `domains[]=${encodeURIComponent(d)}`).join('&');
-    const data = await fetchJson(`${OPR_URL}?${qs}`, { headers: { 'API-OPR': config.openPageRankKey } });
+    const data = await fetchJson(`${OPR_URL}?${qs}`, { headers: { 'API-OPR': apiKey('openpagerank') } });
     for (const r of data.response || []) {
       if (r.status_code === 200) out.set(bare(r.domain), { opr: Number(r.page_rank_decimal) || 0, oprRank: Number(r.rank) || null });
       else out.set(bare(r.domain), { opr: null, oprRank: null });
@@ -83,7 +83,7 @@ export async function getMetrics(domains, primary) {
     `SELECT domain, opr, opr_rank, tranco_rank, registered_at FROM domain_metrics
       WHERE domain = ANY($1::text[]) AND fetched_at > now() - ${TTL}
         AND (opr IS NOT NULL OR NOT $2::boolean)`,
-    [list, Boolean(config.openPageRankKey)],
+    [list, hasApiKey('openpagerank')],
   );
   const result = new Map(cached.map((r) => [r.domain, { opr: r.opr, oprRank: r.opr_rank, trancoRank: r.tranco_rank, registeredAt: r.registered_at }]));
   const missing = list.filter((d) => !result.has(d));
@@ -106,7 +106,7 @@ export async function getMetrics(domains, primary) {
     if (!rows.includes(row)) rows.push(row);
   }
   // Anahtar yokken OPR boş kalır; önbelleğe yazıp 30 gün boyunca boşuna tekrar denemeyelim diye sadece başarılı turu yaz
-  if (rows.length && (config.openPageRankKey ? !oprError : true)) {
+  if (rows.length && (hasApiKey('openpagerank') ? !oprError : true)) {
     await query(
       `INSERT INTO domain_metrics (domain, opr, opr_rank, tranco_rank, registered_at, fetched_at)
        SELECT * , now() FROM unnest($1::text[], $2::real[], $3::int[], $4::int[], $5::timestamptz[])
@@ -117,5 +117,5 @@ export async function getMetrics(domains, primary) {
     );
   }
   for (const r of rows) result.set(r.domain, { opr: r.opr, oprRank: r.oprRank, trancoRank: r.trancoRank, registeredAt: r.registeredAt });
-  return Object.assign(result, { oprError, oprEnabled: Boolean(config.openPageRankKey) });
+  return Object.assign(result, { oprError, oprEnabled: hasApiKey('openpagerank') });
 }

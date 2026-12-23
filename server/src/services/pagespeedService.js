@@ -1,4 +1,4 @@
-import { config } from '../config.js';
+import { apiKey, hasApiKey } from './apiKeyService.js';
 import { query } from '../db/pool.js';
 
 const PSI_URL = 'https://www.googleapis.com/pagespeedonline/v5/runPagespeed';
@@ -92,7 +92,7 @@ export async function runReport(reportId, url, strategy) {
   try {
     const params = new URLSearchParams({ url, strategy, locale: 'tr' });
     CATEGORIES.forEach((c) => params.append('category', c));
-    if (config.pagespeedApiKey) params.set('key', config.pagespeedApiKey);
+    if (hasApiKey('pagespeed')) params.set('key', apiKey('pagespeed'));
 
     const res = await fetch(`${PSI_URL}?${params}`, { signal: AbortSignal.timeout(120_000) });
     const data = await res.json().catch(() => ({}));

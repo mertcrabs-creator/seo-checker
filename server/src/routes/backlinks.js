@@ -3,7 +3,7 @@ import { heavyJobLimiter } from '../middleware/security.js';
 import { validate } from '../middleware/validate.js';
 import * as backlinks from '../services/backlinks/backlinkService.js';
 import { backlinkQueue } from '../services/jobQueue.js';
-import { config } from '../config.js';
+import { hasApiKey } from '../services/apiKeyService.js';
 import { badRequest, conflict, notFound } from '../utils/httpError.js';
 import { backlinkDomainsQuery, backlinkIdParam, backlinkImportSchema, backlinkListQuery } from '../validation/schemas.js';
 
@@ -27,7 +27,7 @@ router.get('/domains', validate({ query: backlinkDomainsQuery }), async (req, re
 /** Bing'den keşif + tüm bağlantıların doğrulanması (arka planda). */
 router.post('/refresh', heavyJobLimiter, async (req, res) => {
   if (busy(req.domain)) throw conflict('Backlink taraması zaten sürüyor');
-  if (!config.bing.enabled && !(await backlinks.hasLinks(req.domain))) {
+  if (!hasApiKey('bing') && !(await backlinks.hasLinks(req.domain))) {
     throw badRequest('Doğrulanacak bağlantı yok. Önce Search Console dışa aktarımını içe aktarın veya Bing API anahtarı ekleyin.');
   }
   await backlinks.markRunning(req.domain);

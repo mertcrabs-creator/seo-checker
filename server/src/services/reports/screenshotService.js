@@ -1,4 +1,4 @@
-import { config } from '../../config.js';
+import { apiKey, hasApiKey } from '../apiKeyService.js';
 import { query } from '../../db/pool.js';
 import { pagespeedQueue } from '../jobQueue.js';
 
@@ -19,7 +19,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function psi(url, strategy) {
   const params = new URLSearchParams({ url, strategy, category: 'performance', locale: 'tr' });
-  if (config.pagespeedApiKey) params.set('key', config.pagespeedApiKey);
+  if (hasApiKey('pagespeed')) params.set('key', apiKey('pagespeed'));
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await fetch(`${PSI_URL}?${params}`, { signal: AbortSignal.timeout(90_000) });
     const data = await res.json().catch(() => ({}));

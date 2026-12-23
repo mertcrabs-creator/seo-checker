@@ -97,8 +97,8 @@ export default function SerpView({ domain }) {
     return (
       <div className="card">
         <EmptyState icon={Search} title="SerpApi anahtarı gerekli">
-          Google sonuç sayfasını (AI Overview, öne çıkan snippet, “Diğer sorular”, harita, reklam) okumak için sunucu <code>.env</code> dosyasına
-          <code> SERPAPI_KEY</code> ekleyin. Ücretsiz plan ayda 250 arama verir; kelime başına haftada 1 arama harcanır.
+          Google sonuç sayfasını (AI Overview, öne çıkan snippet, “Diğer sorular”, harita, reklam) okumak için yönetici hesabıyla{' '}
+          <Link to="/settings">Ayarlar</Link> sayfasından SerpApi anahtarını girin. Ücretsiz plan ayda 250 arama verir; kelime başına haftada 1 arama harcanır.
         </EmptyState>
       </div>
     );

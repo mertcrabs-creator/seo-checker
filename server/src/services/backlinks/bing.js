@@ -1,4 +1,4 @@
-import { config } from '../../config.js';
+import { apiKey, hasApiKey } from '../apiKeyService.js';
 import { HttpError } from '../../utils/httpError.js';
 
 /**
@@ -17,7 +17,7 @@ const providerError = (msg) => new HttpError(502, `Bing Webmaster: ${String(msg)
 
 async function call(method, params) {
   const url = new URL(`${API}/${method}`);
-  url.search = new URLSearchParams({ ...params, apikey: config.bing.key }).toString();
+  url.search = new URLSearchParams({ ...params, apikey: apiKey('bing') }).toString();
   let res;
   try {
     res = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(60_000) });
@@ -60,7 +60,7 @@ export async function resolveSites(hostname) {
 
 /** Bing'in sitemiz için bildiği (kaynak URL, hedef URL, anchor) kayıtları. */
 export async function inboundLinks(hostname) {
-  if (!config.bing.enabled) return { links: [], sites: [] };
+  if (!hasApiKey('bing')) return { links: [], sites: [] };
   const { verified, unverified } = await resolveSites(hostname);
   if (!verified.length) {
     throw providerError(

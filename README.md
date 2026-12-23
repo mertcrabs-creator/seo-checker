@@ -31,7 +31,7 @@ npm run dev                # http://localhost:5173  (/api istekleri 4000'e proxy
 3. `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` değerlerini `server/.env`'e yazın.
 4. Panelde **Ayarlar → Google ile bağlan**.
 
-PageSpeed için `PAGESPEED_API_KEY` opsiyoneldir (yoksa düşük kotalı anonim istek atılır).
+Diğer dış servis anahtarları (yapay zekâ, SerpApi, DataForSEO, PageSpeed, Bing, Telegram vb.) `.env`'e yazılmaz; admin hesabıyla **Ayarlar → API anahtarları** bölümünden girilir ve veritabanında şifreli saklanır. Hepsi opsiyoneldir. Eskiden `.env`'de duran anahtarları aktarmak için: `npm run keys:import`.
 
 ## Mimari
 

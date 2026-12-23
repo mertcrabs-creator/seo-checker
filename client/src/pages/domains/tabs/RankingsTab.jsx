@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Globe2, Languages, RefreshCw, Search, Settings2, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { errorMessage } from '../../../api/client';
 import { rankingApi } from '../../../api/endpoints';
 import { BUCKETS } from '../../../components/charts/PositionDistribution';
@@ -21,7 +22,7 @@ function SetupState() {
       <EmptyState icon={Globe2} title="Lokasyon bazlı sıralamalar için veri sağlayıcı gerekli">
         Bir sitenin hangi ülkede hangi kelimede kaçıncı sırada olduğu yalnızca Google sonuçlarından öğrenilebilir. Bu veriyi
         DataForSEO sağlar (kullandıkça öde). <a href="https://app.dataforseo.com/api-access" target="_blank" rel="noopener noreferrer">API bilgilerinizi</a> alıp
-        sunucudaki <code>.env</code> dosyasına <code>DATAFORSEO_LOGIN</code> ve <code>DATAFORSEO_PASSWORD</code> olarak ekleyin, ardından sunucuyu yeniden başlatın.
+        yönetici hesabıyla <Link to="/settings">Ayarlar</Link> sayfasından girin.
       </EmptyState>
     </div>
   );

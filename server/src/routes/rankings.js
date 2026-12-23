@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { config } from '../config.js';
+import { hasApiKey } from '../services/apiKeyService.js';
 import { heavyJobLimiter } from '../middleware/security.js';
 import { validate } from '../middleware/validate.js';
 import { rankQueue } from '../services/jobQueue.js';
@@ -19,7 +19,7 @@ import {
 const router = Router({ mergeParams: true });
 
 const requireProvider = (_req, _res, next) =>
-  next(config.dataforseo.enabled ? undefined : badRequest('Sıralama verisi için DataForSEO yapılandırılmalı'));
+  next(hasApiKey('dataforseo') ? undefined : badRequest('Sıralama verisi için DataForSEO yapılandırılmalı'));
 
 // ------------------------------------------------------------------ Search Console (ücretsiz)
 const requireGsc = (req, _res, next) => next(req.domain.gsc_property ? undefined : badRequest('Bu alan adı için Search Console mülkü seçilmedi'));

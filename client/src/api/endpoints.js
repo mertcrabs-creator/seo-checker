@@ -112,6 +112,9 @@ export const adminApi = {
   createUser: (body) => data(http.post('/admin/users', body)),
   updateUser: (userId, body) => data(http.patch(`/admin/users/${id(userId)}`, body)),
   removeUser: (userId) => data(http.delete(`/admin/users/${id(userId)}`)),
+  apiKeys: () => data(http.get('/admin/api-keys')),
+  saveApiKey: (provider, body) => data(http.put(`/admin/api-keys/${id(provider)}`, body)),
+  removeApiKey: (provider) => data(http.delete(`/admin/api-keys/${id(provider)}`)),
 };
 
 export const reportApi = {

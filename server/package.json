@@ -18,6 +18,7 @@
     "migrate:status": "prisma migrate status",
     "migrate:reset": "prisma migrate reset",
     "db:studio": "prisma studio",
+    "keys:import": "node --env-file-if-exists=.env scripts/import-env-keys.js",
     "gen:secrets": "node scripts/generate-secrets.js"
   },
   "dependencies": {

@@ -3,6 +3,7 @@ import {
   Bug, CheckCircle2, ChevronDown, ChevronRight, Circle, EyeOff, FileWarning, Globe, Play, Search, ShieldAlert, ShieldCheck, ShieldX, Shuffle, Wrench,
 } from 'lucide-react';
 import { memo, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { errorMessage } from '../../../api/client';
 import { securityApi } from '../../../api/endpoints';
 import { Pagination } from '../../../components/ui/DataTable';
@@ -47,9 +48,9 @@ const SEVERITIES = [
 
 function repDetail(r) {
   if (r.error) return r.error;
-  if (r.source === 'safe_browsing') return r.status === 'disabled' ? 'SAFE_BROWSING_API_KEY tanımlı değil' : `${fmt.num(r.checked)} adres kontrol edildi${r.matches?.length ? `, ${r.matches.length} eşleşme` : ''}`;
+  if (r.source === 'safe_browsing') return r.status === 'disabled' ? 'Safe Browsing anahtarı girilmemiş' : `${fmt.num(r.checked)} adres kontrol edildi${r.matches?.length ? `, ${r.matches.length} eşleşme` : ''}`;
   if (r.source === 'virustotal') {
-    if (r.status === 'disabled') return 'VIRUSTOTAL_API_KEY tanımlı değil';
+    if (r.status === 'disabled') return 'VirusTotal anahtarı girilmemiş';
     if (!r.stats) return '';
     const total = r.stats.malicious + r.stats.suspicious + r.stats.harmless + r.stats.undetected;
     return `${r.stats.malicious} zararlı, ${r.stats.suspicious} şüpheli / ${total} motor`;
@@ -249,10 +250,10 @@ export default function SecurityTab({ domain }) {
 
   const sourcesNote = (!s.sources.safeBrowsing || !s.sources.virusTotal) && (
     <Alert type="info">
-      İçerik taraması anahtarsız çalışır. Kara liste kontrolünü genişletmek için sunucudaki <code>.env</code> dosyasına
-      {!s.sources.safeBrowsing && <> <code>SAFE_BROWSING_API_KEY</code> (Google Cloud → “Safe Browsing API”, ücretsiz)</>}
+      İçerik taraması anahtarsız çalışır. Kara liste kontrolünü genişletmek için yönetici hesabıyla <Link to="/settings">Ayarlar</Link> sayfasından
+      {!s.sources.safeBrowsing && <> Safe Browsing (Google Cloud → “Safe Browsing API”, ücretsiz)</>}
       {!s.sources.safeBrowsing && !s.sources.virusTotal && ' ve'}
-      {!s.sources.virusTotal && <> <code>VIRUSTOTAL_API_KEY</code> (virustotal.com, ücretsiz plan)</>} ekleyin.
+      {!s.sources.virusTotal && <> VirusTotal (virustotal.com, ücretsiz plan)</>} anahtarını girin.
     </Alert>
   );
 

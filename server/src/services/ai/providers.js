@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from '../../config.js';
+import { apiKey, hasApiKey } from '../apiKeyService.js';
 
 /**
  * Yapay zekâ asistanlarına web araması açık şekilde soru sorar ve yanıtı ortak biçime çevirir:
@@ -48,18 +49,18 @@ const uniqueSources = (list) => {
 const result = (answer, sources) => ({ answer: String(answer || '').trim().slice(0, MAX_ANSWER), sources: uniqueSources(sources) });
 
 // ------------------------------------------------------------------ Claude (Anthropic SDK)
-let anthropic;
-const claudeClient = () => (anthropic ||= new Anthropic({
-  apiKey: config.ai.claude.key,
+// Anahtar panelden değişebildiği için istemci her soruda güncel anahtarla kurulur
+const claudeClient = (workspaceId) => new Anthropic({
+  apiKey: apiKey('claude'),
   timeout: TIMEOUT_MS,
   maxRetries: 2,
   // Tek bir workspace'e bağlı olmayan anahtarlar hangi workspace'in kullanılacağını ister
-  ...(config.ai.claude.workspaceId && { defaultHeaders: { 'anthropic-workspace-id': config.ai.claude.workspaceId } }),
-}));
+  ...(workspaceId && { defaultHeaders: { 'anthropic-workspace-id': workspaceId } }),
+});
 
-function claudeErrorMessage(err) {
-  if (err.status === 400 && !config.ai.claude.workspaceId && /anthropic-workspace-id/.test(err.message)) {
-    return "API anahtarı bir workspace'e bağlı değil. Sunucudaki .env dosyasına ANTHROPIC_WORKSPACE_ID ekleyin veya workspace'e bağlı bir anahtar kullanın, sonra sunucuyu yeniden başlatın.";
+function claudeErrorMessage(err, workspaceId) {
+  if (err.status === 400 && !workspaceId && /anthropic-workspace-id/.test(err.message)) {
+    return "API anahtarı bir workspace'e bağlı değil. Ayarlar → API anahtarları bölümünde Claude için Workspace ID girin veya workspace'e bağlı bir anahtar kaydedin.";
   }
   return `HTTP ${err.status ?? '-'} ${err.message}`.slice(0, 400);
 }
@@ -67,13 +68,15 @@ function claudeErrorMessage(err) {
 async function askClaude(prompt, { iso2 }) {
   const tool = { type: 'web_search_20260209', name: 'web_search', max_uses: 5 };
   if (iso2) tool.user_location = { type: 'approximate', country: iso2 };
+  const workspaceId = apiKey('claude', 'workspaceId');
+  const client = claudeClient(workspaceId);
   const messages = [{ role: 'user', content: prompt }];
   const blocks = [];
   let res;
   // Sunucu tarafı araç döngüsü uzarsa pause_turn döner; yanıtı geri gönderip devam ettirilir
   for (let turn = 0; turn < 4; turn++) {
     try {
-      res = await claudeClient().beta.messages.create({
+      res = await client.beta.messages.create({
         model: config.ai.claude.model,
         max_tokens: 16000,
         betas: ['server-side-fallback-2026-07-01'],
@@ -83,7 +86,7 @@ async function askClaude(prompt, { iso2 }) {
         messages,
       });
     } catch (err) {
-      if (err instanceof Anthropic.APIError) throw providerError('Claude', claudeErrorMessage(err));
+      if (err instanceof Anthropic.APIError) throw providerError('Claude', claudeErrorMessage(err, workspaceId));
       throw err;
     }
     blocks.push(...res.content);
@@ -107,7 +110,7 @@ async function askClaude(prompt, { iso2 }) {
 async function askOpenAI(prompt, { iso2 }) {
   const tool = { type: 'web_search' };
   if (iso2) tool.user_location = { type: 'approximate', country: iso2 };
-  const data = await postJson('ChatGPT', 'https://api.openai.com/v1/responses', { Authorization: `Bearer ${config.ai.openai.key}` }, {
+  const data = await postJson('ChatGPT', 'https://api.openai.com/v1/responses', { Authorization: `Bearer ${apiKey('chatgpt')}` }, {
     model: config.ai.openai.model,
     input: prompt,
     tools: [tool],
@@ -124,7 +127,7 @@ async function askPerplexity(prompt, { iso2 }) {
   const body = { input: prompt, tools: [tool] };
   if (config.ai.perplexity.model) body.model = config.ai.perplexity.model;
   else body.effort = 'fast';
-  const data = await postJson('Perplexity', 'https://api.perplexity.ai/v1/agent', { Authorization: `Bearer ${config.ai.perplexity.key}` }, body);
+  const data = await postJson('Perplexity', 'https://api.perplexity.ai/v1/agent', { Authorization: `Bearer ${apiKey('perplexity')}` }, body);
   const output = data.output || [];
   const searched = output.filter((o) => o.type === 'search_results').flatMap((o) => o.results || []);
   if (!searched.length && Array.isArray(data.results)) searched.push(...data.results);
@@ -135,7 +138,7 @@ async function askPerplexity(prompt, { iso2 }) {
 
 // ------------------------------------------------------------------ Gemini (Interactions API + Google Search)
 async function askGemini(prompt) {
-  const data = await postJson('Gemini', 'https://generativelanguage.googleapis.com/v1beta/interactions', { 'x-goog-api-key': config.ai.gemini.key }, {
+  const data = await postJson('Gemini', 'https://generativelanguage.googleapis.com/v1beta/interactions', { 'x-goog-api-key': apiKey('gemini') }, {
     model: config.ai.gemini.model,
     input: prompt,
     tools: [{ type: 'google_search' }],
@@ -154,7 +157,7 @@ export const PROVIDERS = [
   { key: 'gemini', label: 'Gemini', cfg: () => config.ai.gemini, ask: askGemini },
 ];
 
-export const enabledProviders = () => PROVIDERS.filter((p) => Boolean(p.cfg().key));
+export const enabledProviders = () => PROVIDERS.filter((p) => hasApiKey(p.key));
 
 /** Gemini atıfları Google yönlendirme adresi olabilir; o durumda başlık alan adını taşır. */
 export function sourceHost(source) {

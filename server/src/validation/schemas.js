@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { domainToASCII } from 'node:url';
+import { API_KEY_PROVIDERS } from '../services/apiKeyService.js';
 
 export const email = z
   .string({ required_error: 'E-posta zorunlu' })
@@ -459,4 +460,11 @@ export const securityFindingsQuery = z.object({
   search: paging.search,
   page: paging.page,
   pageSize: z.coerce.number().int().min(5).max(100).default(25),
+});
+
+// ------------------------------------------------------------------ API anahtarları
+export const apiKeyParam = z.object({ provider: z.enum(Object.keys(API_KEY_PROVIDERS)) });
+// Hangi alanların geçerli ve zorunlu olduğunu apiKeyService denetler. İstek başlığında gönderildikleri için boşluk ve ASCII dışı karakter kabul edilmez
+export const apiKeyBody = z.object({
+  values: z.record(z.string().max(30), z.string().trim().max(500, 'Değer çok uzun').regex(/^[\x21-\x7e]*$/, 'Değer boşluk veya geçersiz karakter içeriyor')),
 });

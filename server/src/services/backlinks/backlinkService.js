@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import { config } from '../../config.js';
+import { hasApiKey } from '../apiKeyService.js';
 import { query } from '../../db/pool.js';
 import { assertSafeUrl, safeFetch } from '../../utils/safeFetch.js';
 import { normalizeUrl } from '../audit/pageAnalyzer.js';
@@ -181,7 +182,7 @@ export async function runRefresh(domain, { onlyUnverified = false } = {}) {
   const startedAt = new Date();
   let warning = null;
   try {
-    if (config.bing.enabled && !onlyUnverified) {
+    if (hasApiKey('bing') && !onlyUnverified) {
       try {
         const { links, sites } = await inboundLinks(domain.hostname);
         await upsertLinks(domain, links, 'bing');
@@ -246,7 +247,7 @@ export async function summary(domain) {
     status: domain.backlink_status,
     error: domain.backlink_error,
     updatedAt: domain.backlink_updated_at,
-    bingEnabled: config.bing.enabled,
+    bingEnabled: hasApiKey('bing'),
     totals: totals.rows[0],
     anchors: anchors.rows,
     targets: targets.rows,

@@ -68,7 +68,7 @@ export function IntelPanel({ domain }) {
       {data.needsRecrawl && <RecrawlState domain={domain} title="Kendi siteniz için yeni tarama önerilir">Yayın tarihleri, başlık yapısı ve site haritası takibi yeni taramayla toplanır; yayın hızı ve yazar karşılaştırmaları ondan sonra görünür.</RecrawlState>}
       {(!data.cruxEnabled || !data.serpTracked) && (
         <Alert type="info">
-          Daha fazla bulgu için: {[!data.cruxEnabled && 'CRUX_API_KEY ekleyin (gerçek kullanıcı hız karşılaştırması)', !data.serpTracked && 'SERP & AI Overview görünümünden kelime takibi başlatın (görünürlük payı ve AI Overview kaynakları)'].filter(Boolean).join(' · ')}.
+          Daha fazla bulgu için: {[!data.cruxEnabled && 'Ayarlar’dan Chrome UX Report anahtarı girin (gerçek kullanıcı hız karşılaştırması)', !data.serpTracked && 'SERP & AI Overview görünümünden kelime takibi başlatın (görünürlük payı ve AI Overview kaynakları)'].filter(Boolean).join(' · ')}.
         </Alert>
       )}
       <div className="card">

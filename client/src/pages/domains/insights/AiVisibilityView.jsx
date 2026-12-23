@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AtSign, Link2, MessagesSquare, Plus, RefreshCw, Save, Trash2, Trophy } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { errorMessage } from '../../../api/client';
 import { domainApi, insightApi } from '../../../api/endpoints';
 import { Alert, EmptyState, Modal, Skeleton, Spinner } from '../../../components/ui/Feedback';
@@ -161,8 +162,8 @@ export default function AiVisibilityView({ domain }) {
     return (
       <div className="card">
         <EmptyState icon={MessagesSquare} title="Yapay zekâ API anahtarı gerekli">
-          Soruları asistanlara sormak için sunucu <code>.env</code> dosyasına en az birini ekleyin: <code>OPENAI_API_KEY</code> (ChatGPT),
-          <code> ANTHROPIC_API_KEY</code> (Claude), <code>PERPLEXITY_API_KEY</code>, <code>GEMINI_API_KEY</code>. Yalnızca anahtarı tanımlı asistanlar sorgulanır.
+          Soruları asistanlara sormak için yönetici hesabıyla <Link to="/settings">Ayarlar</Link> sayfasından en az bir anahtar girin:
+          ChatGPT, Claude, Perplexity veya Gemini. Yalnızca anahtarı girilen asistanlar sorgulanır.
         </EmptyState>
       </div>
     );

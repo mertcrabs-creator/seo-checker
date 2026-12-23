@@ -1,6 +1,7 @@
 import { config } from './config.js';
 import { createApp } from './app.js';
 import { pool, query } from './db/pool.js';
+import { loadApiKeys } from './services/apiKeyService.js';
 import { purgeExpiredTokens } from './services/authService.js';
 import { startScheduler } from './services/scheduler.js';
 
@@ -23,9 +24,13 @@ async function recoverInterruptedJobs() {
   await query("UPDATE content_briefs SET status = 'failed', error = 'Sunucu yeniden başlatıldı' WHERE status IN ('queued', 'running')");
   await query("UPDATE malware_scans SET status = 'failed', phase = NULL, error = 'Sunucu yeniden başlatıldı', finished_at = now() WHERE status IN ('queued', 'running')");
 }
-await recoverInterruptedJobs().catch((err) => {
+async function prepare() {
+  await loadApiKeys();
+  await recoverInterruptedJobs();
+}
+await prepare().catch((err) => {
   console.error('[startup] veritabanına ulaşılamadı, 30 sn sonra tekrar denenecek:', err.message);
-  setTimeout(() => recoverInterruptedJobs().catch((e) => console.error('[startup]', e.message)), 30_000).unref();
+  setTimeout(() => prepare().catch((e) => console.error('[startup]', e.message)), 30_000).unref();
 });
 
 startScheduler();

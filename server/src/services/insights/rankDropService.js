@@ -1,4 +1,5 @@
 import { config } from '../../config.js';
+import { hasApiKey } from '../apiKeyService.js';
 import { query } from '../../db/pool.js';
 import { conflict, notFound } from '../../utils/httpError.js';
 import { normalizeUrl } from '../audit/pageAnalyzer.js';
@@ -317,7 +318,7 @@ export async function buildAnalysis(domain, userId, { keyword, country: forcedCo
 
   // 2) Google sonuçları (SerpApi) veya rakip sayfaları
   let serp = null;
-  if (config.serpapi.enabled) {
+  if (hasApiKey('serpapi')) {
     try {
       const { searchesLeft } = await account();
       if (searchesLeft === null || searchesLeft > config.serpapi.quotaReserve) {
@@ -331,7 +332,7 @@ export async function buildAnalysis(domain, userId, { keyword, country: forcedCo
     } catch (err) {
       notes.push(`Google sonuçları alınamadı (${err.message}); rakip sayfaları kullanıldı.`);
     }
-  } else notes.push('SERPAPI_KEY tanımlı değil: Google’daki güncel ilk 10 yerine eklediğiniz rakiplerin bu konudaki sayfaları kullanıldı. Daha kesin sonuç için SerpApi anahtarı ekleyin.');
+  } else notes.push('SerpApi anahtarı girilmemiş: Google’daki güncel ilk 10 yerine eklediğiniz rakiplerin bu konudaki sayfaları kullanıldı. Daha kesin sonuç için Ayarlar’dan SerpApi anahtarı ekleyin.');
   const snaps = await previousSerp(domain, keyword);
   const prevSnap = serp ? snaps[1] : snaps[0];
   const prevPos = new Map((prevSnap?.top || []).map((t) => [t.link, t.position]));

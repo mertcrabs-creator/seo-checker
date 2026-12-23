@@ -1,6 +1,7 @@
 import { config } from '../../config.js';
 import { query } from '../../db/pool.js';
 import { badRequest, notFound } from '../../utils/httpError.js';
+import { hasApiKey } from '../apiKeyService.js';
 import { enabledProviders, PROVIDERS, sourceHost } from '../ai/providers.js';
 import { slugify } from '../audit/keywordExtractor.js';
 import { anyIso2 } from '../rankings/countryLanguages.js';
@@ -161,7 +162,7 @@ async function latestResults(domainId, withAnswer = false) {
 const rate = (n, d) => (d ? n / d : null);
 
 export async function aiOverview(domain) {
-  const providers = PROVIDERS.map((p) => ({ key: p.key, label: p.label, enabled: Boolean(p.cfg().key), model: p.cfg().model || null }));
+  const providers = PROVIDERS.map((p) => ({ key: p.key, label: p.label, enabled: hasApiKey(p.key), model: p.cfg().model || null }));
   const active = providers.filter((p) => p.enabled);
   const [{ rows: prompts }, latest, ctx, { rows: history }] = await Promise.all([
     query('SELECT id, prompt, country, created_at, last_checked_at FROM ai_prompts WHERE domain_id = $1 ORDER BY created_at', [domain.id]),

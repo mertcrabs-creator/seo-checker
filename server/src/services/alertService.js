@@ -1,6 +1,6 @@
 import dns from 'node:dns/promises';
 import tls from 'node:tls';
-import { config } from '../config.js';
+import { apiKey, hasApiKey } from './apiKeyService.js';
 import { query } from '../db/pool.js';
 import { accessParams, domainAccess } from './accessService.js';
 import { ISSUES } from './audit/issueCatalog.js';
@@ -13,12 +13,12 @@ import { isBlockedIp } from '../utils/safeFetch.js';
  */
 
 async function sendTelegram(text) {
-  if (!config.telegram.enabled) return;
+  if (!hasApiKey('telegram')) return;
   try {
-    await fetch(`https://api.telegram.org/bot${config.telegram.token}/sendMessage`, {
+    await fetch(`https://api.telegram.org/bot${apiKey('telegram', 'token')}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: config.telegram.chatId, text: text.slice(0, 4000), disable_web_page_preview: true }),
+      body: JSON.stringify({ chat_id: apiKey('telegram', 'chatId'), text: text.slice(0, 4000), disable_web_page_preview: true }),
       signal: AbortSignal.timeout(10_000),
     });
   } catch (err) {

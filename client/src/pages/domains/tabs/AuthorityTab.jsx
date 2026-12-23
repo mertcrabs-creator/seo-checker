@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Award, CheckCircle2, CircleHelp, Crown, Globe, Layers, Link2, RefreshCw, ShieldCheck, Wrench, XCircle } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { errorMessage } from '../../../api/client';
 import { authorityApi } from '../../../api/endpoints';
 import Sparkline from '../../../components/charts/Sparkline';
@@ -100,7 +101,7 @@ export default function AuthorityTab({ domain }) {
       {!ext.oprEnabled && (
         <Alert type="info">
           Bağlantı veren sitelerin otoritesini ölçmek için ücretsiz bir Open PageRank anahtarı (keywordseverywhere.com → Open PageRank) alıp
-          sunucudaki <code>.env</code> dosyasına <code>OPEN_PAGERANK_API_KEY</code> olarak ekleyin.
+          yönetici hesabıyla <Link to="/settings">Ayarlar</Link> sayfasından girin.
         </Alert>
       )}
 

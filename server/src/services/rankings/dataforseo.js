@@ -1,4 +1,5 @@
 import { config } from '../../config.js';
+import { apiKey, hasApiKey } from '../apiKeyService.js';
 import { HttpError } from '../../utils/httpError.js';
 
 /**
@@ -8,11 +9,11 @@ import { HttpError } from '../../utils/httpError.js';
 const API = 'https://api.dataforseo.com/v3';
 const LOCATIONS_TTL_MS = 24 * 60 * 60 * 1000;
 
-const authHeader = () => `Basic ${Buffer.from(`${config.dataforseo.login}:${config.dataforseo.password}`).toString('base64')}`;
+const authHeader = () => `Basic ${Buffer.from(`${apiKey('dataforseo', 'login')}:${apiKey('dataforseo', 'password')}`).toString('base64')}`;
 
 // Sık görülen sağlayıcı hataları için anlaşılır mesajlar; diğerlerinde DataForSEO'nun mesajı gösterilir
 const KNOWN_ERRORS = {
-  40100: 'DataForSEO kimlik bilgileri hatalı. .env içindeki DATAFORSEO_LOGIN / DATAFORSEO_PASSWORD değerlerini kontrol edin.',
+  40100: 'DataForSEO kimlik bilgileri hatalı. Ayarlar → API anahtarları bölümündeki kullanıcı adı ve şifreyi kontrol edin.',
   40104: 'DataForSEO hesabınız henüz doğrulanmamış. https://app.dataforseo.com/ panelinden hesap doğrulamasını tamamlayın.',
   40200: 'DataForSEO bakiyeniz yetersiz. Panelden bakiye yükleyin.',
   40210: 'DataForSEO bakiyeniz yetersiz. Panelden bakiye yükleyin.',
@@ -25,7 +26,7 @@ function providerError(code, message, httpStatus) {
 }
 
 async function call(method, path, task) {
-  if (!config.dataforseo.enabled) throw new Error('DataForSEO yapılandırılmamış');
+  if (!hasApiKey('dataforseo')) throw new Error('DataForSEO yapılandırılmamış');
   let res;
   try {
     res = await fetch(`${API}${path}`, {

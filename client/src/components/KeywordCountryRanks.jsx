@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Info, SearchCheck } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { errorMessage } from '../api/client';
 import { domainApi, integrationApi } from '../api/endpoints';
 import { countryName, fmt, safeHref, shortUrl } from '../utils/format';
@@ -135,7 +136,7 @@ export default function KeywordCountryRanks({ domainId, keyword }) {
                   <td className="r">{fmt.num(c.impressions)}</td>
                   <td className="r">
                     {!enabled ? (
-                      <span className="muted" title="Sunucuda SERPAPI_KEY tanımlanınca aktif olur">—</span>
+                      <span className="muted" title="Ayarlar’dan SerpApi anahtarı girilince aktif olur">—</span>
                     ) : check ? (
                       <button className="btn btn-ghost btn-sm" onClick={() => setOpenKey(openKey === `${c.country}:${device}` ? null : `${c.country}:${device}`)} title="Sonuçları göster">
                         {check.corrected_query && <AlertTriangle size={13} style={{ color: 'var(--warning-ink)' }} />}
@@ -156,7 +157,7 @@ export default function KeywordCountryRanks({ domainId, keyword }) {
       </div>
       {!enabled && serpapi.isSuccess && (
         <p className="hint">
-          Canlı Google doğrulaması için ücretsiz bir SerpApi anahtarı (ayda ~250 arama) alıp sunucudaki <code>.env</code> dosyasına <code>SERPAPI_KEY</code> olarak ekleyin.
+          Canlı Google doğrulaması için ücretsiz bir SerpApi anahtarı (ayda ~250 arama) alıp yönetici hesabıyla <Link to="/settings">Ayarlar</Link> sayfasından girin.
         </p>
       )}
       {opened && <LiveResult check={opened} />}

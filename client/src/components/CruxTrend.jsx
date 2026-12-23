@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Activity, KeyRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { errorMessage } from '../api/client';
 import { insightApi } from '../api/endpoints';
@@ -34,8 +35,8 @@ export default function CruxTrend({ domain }) {
       <div className="card">
         <EmptyState icon={KeyRound} title="Core Web Vitals geçmişi için API anahtarı gerekli">
           Ücretsizdir: Google Cloud Console’da OAuth için kullandığınız projede <strong>API’ler ve Hizmetler → Kitaplık</strong> bölümünden
-          “Chrome UX Report API”yi etkinleştirin, <strong>Kimlik bilgileri → API anahtarı oluştur</strong> ile anahtar alıp sunucudaki
-          <code> .env</code> dosyasına <code>CRUX_API_KEY=</code> olarak ekleyin ve sunucuyu yeniden başlatın.
+          “Chrome UX Report API”yi etkinleştirin, <strong>Kimlik bilgileri → API anahtarı oluştur</strong> ile anahtar alıp
+          yönetici hesabıyla <Link to="/settings">Ayarlar</Link> sayfasından girin.
         </EmptyState>
       </div>
     );

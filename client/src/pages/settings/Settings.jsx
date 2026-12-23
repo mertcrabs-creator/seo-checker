@@ -9,6 +9,7 @@ import { useToast } from '../../components/ui/Toast';
 import { useAuth } from '../../context/AuthContext';
 import { PasswordInput } from '../auth/AuthLayout';
 import { fmt } from '../../utils/format';
+import ApiKeysCard from './ApiKeysCard';
 
 function GoogleCard() {
   const qc = useQueryClient();
@@ -118,10 +119,12 @@ function PasswordCard() {
 }
 
 export default function Settings() {
+  const { user } = useAuth();
   return (
     <div className="stack" style={{ maxWidth: 860 }}>
       <div className="page-head"><div><h1>Ayarlar & Entegrasyonlar</h1><p>Veri kaynakları ve hesap güvenliği.</p></div></div>
       <GoogleCard />
+      {user?.role === 'admin' && <ApiKeysCard />}
       <PasswordCard />
     </div>
   );
