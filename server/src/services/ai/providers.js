@@ -49,7 +49,20 @@ const result = (answer, sources) => ({ answer: String(answer || '').trim().slice
 
 // ------------------------------------------------------------------ Claude (Anthropic SDK)
 let anthropic;
-const claudeClient = () => (anthropic ||= new Anthropic({ apiKey: config.ai.claude.key, timeout: TIMEOUT_MS, maxRetries: 2 }));
+const claudeClient = () => (anthropic ||= new Anthropic({
+  apiKey: config.ai.claude.key,
+  timeout: TIMEOUT_MS,
+  maxRetries: 2,
+  // Tek bir workspace'e bağlı olmayan anahtarlar hangi workspace'in kullanılacağını ister
+  ...(config.ai.claude.workspaceId && { defaultHeaders: { 'anthropic-workspace-id': config.ai.claude.workspaceId } }),
+}));
+
+function claudeErrorMessage(err) {
+  if (err.status === 400 && !config.ai.claude.workspaceId && /anthropic-workspace-id/.test(err.message)) {
+    return "API anahtarı bir workspace'e bağlı değil. Sunucudaki .env dosyasına ANTHROPIC_WORKSPACE_ID ekleyin veya workspace'e bağlı bir anahtar kullanın, sonra sunucuyu yeniden başlatın.";
+  }
+  return `HTTP ${err.status ?? '-'} ${err.message}`.slice(0, 400);
+}
 
 async function askClaude(prompt, { iso2 }) {
   const tool = { type: 'web_search_20260209', name: 'web_search', max_uses: 5 };
@@ -70,7 +83,7 @@ async function askClaude(prompt, { iso2 }) {
         messages,
       });
     } catch (err) {
-      if (err instanceof Anthropic.APIError) throw providerError('Claude', `HTTP ${err.status ?? '-'} ${err.message}`.slice(0, 400));
+      if (err instanceof Anthropic.APIError) throw providerError('Claude', claudeErrorMessage(err));
       throw err;
     }
     blocks.push(...res.content);

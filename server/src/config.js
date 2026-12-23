@@ -52,7 +52,9 @@ const schema = z.object({
   SERP_AI_OVERVIEW_FETCH: z.enum(['true', 'false', '1', '0']).default('true').transform((v) => v === 'true' || v === '1'),
   AUTOCOMPLETE_ENABLED: z.enum(['true', 'false', '1', '0']).default('true').transform((v) => v === 'true' || v === '1'),
   // Yapay zekâ görünürlüğü: her sağlayıcı yalnızca anahtarı tanımlıysa sorgulanır
-  ANTHROPIC_API_KEY: z.string().optional().default(''),
+  ANTHROPIC_API_KEY: z.string().trim().optional().default(''),
+  // Yalnızca anahtar tek bir workspace'e bağlı değilse gerekir (wrkspc_…)
+  ANTHROPIC_WORKSPACE_ID: z.string().trim().optional().default(''),
   OPENAI_API_KEY: z.string().optional().default(''),
   PERPLEXITY_API_KEY: z.string().optional().default(''),
   GEMINI_API_KEY: z.string().optional().default(''),
@@ -143,7 +145,7 @@ export const config = Object.freeze({
   cruxKey: env.CRUX_API_KEY || env.PAGESPEED_API_KEY,
   autocompleteEnabled: env.AUTOCOMPLETE_ENABLED,
   ai: {
-    claude: { key: env.ANTHROPIC_API_KEY, model: env.AI_CLAUDE_MODEL },
+    claude: { key: env.ANTHROPIC_API_KEY, workspaceId: env.ANTHROPIC_WORKSPACE_ID, model: env.AI_CLAUDE_MODEL },
     openai: { key: env.OPENAI_API_KEY, model: env.AI_OPENAI_MODEL },
     perplexity: { key: env.PERPLEXITY_API_KEY, model: env.AI_PERPLEXITY_MODEL },
     gemini: { key: env.GEMINI_API_KEY, model: env.AI_GEMINI_MODEL },
